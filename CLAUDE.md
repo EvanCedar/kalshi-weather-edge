@@ -57,6 +57,11 @@
   4. Settlement source changed 2026-08-14 (holdout only) to "according to The Weather Company": Aims 2 and 4 use
      Kalshi result/expiration_value; Aim 1 uses the CLI high. If CLI and expiration_value agree on < 99% of dates
      from 2026-08-14 on, holdout results are reported split at 2026-08-14.
+- Start = 2023-05-11 (confirmed 2d: MIA "Miami, FL" dates CLI==expiration_value 712/713 = 99.86% >= 99%).
+  No holdout split at 2026-08-14 (agreement 269/270 = 99.63%).
+- Labels (2d): Aim 1 label = CLI high; if CLI missing, use Kalshi expiration_value; if both missing, drop the city-day
+  and report the count. Aims 2/4 settle on Kalshi result (always present, exactly one yes per event);
+  expiration_value is informational (207 finalized events have it empty).
 
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
@@ -84,6 +89,9 @@
 - Kalshi: markets settled before historical cutoff (2026-09-13 at probe time) are only in /historical/markets*; historical
   candles use `close`/`volume`, live use `close_dollars`/`volume_fp`. Current series KXHIGHNY/KXHIGHCHI/KXHIGHMIA;
   legacy HIGHNY/HIGHCHI/HIGHMIA return 0 events from /events (unresolved).
+- CLI vs expiration_value since 2023: 6 disagreements (2 change the winning bracket: MIA 2024-11-27, MIA 2026-08-29);
+  8 settled events lack a CLI value; 207 finalized events have empty expiration_value but CLI is inside the winning
+  bracket on 205/205 checked.
 
 ## Log
 - 2026-11-12 1a: env OK — git 2.56, gh 2.103 (authed EvanCedar), py 3.12.10, pandas 2.3.3, numpy 2.5.4, scipy 1.18.1, mpl 3.11.2; no sklearn; C: 527 GB free, no D:.
@@ -93,3 +101,4 @@
 - 2026-11-12 1d: scripts/probe_sources.py — all 5 sources OK; 18 raw files in data/raw/probe. Event KXHIGHNY-26AUG10: 6 brackets, winner T89; 38 hourly candles, 114/120 1-min candles (10-12 ET).
 - 2026-11-12 1d: KX series settlement_sources say "The Weather Company" but rules_primary says NWS CLI; rules win. KX /events page 1 reaches back only to 2026-04-28 → full paging needed.
 - 2026-11-12 2a: pre-registered start-date rule, lag method (p95 issue−run, ceil 15 min; +60 min sensitivity), forecast-use rule; proposal PDF added to docs/ (commit "Phase 2a").
+- 2026-11-12 2d: cli_highs.parquet 4,231 rows (KNYC/KMDW/KMIA 2023–2026, 12 req); 6 null highs.
