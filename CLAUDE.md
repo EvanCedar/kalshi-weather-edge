@@ -45,6 +45,24 @@
 - The primary analysis start date is chosen by a rule fixed in Phase 2 (e.g. first date all 3 cities have
   current-format markets), before looking at outcomes.
 
+## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
+- Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
+  (a) an event exists on >= 95% of dates; (b) every event's rules_primary names the CLI station
+  (Central Park / Chicago Midway / Miami International); (c) every event has the current bracket structure:
+  two open-ended tails (strike_type less + greater) plus "between" brackets each 2 °F wide
+  (cap_strike − floor_strike = 1, e.g. B89.5 = 89–90 °F). Legacy series count if they pass the same test.
+  The rule uses only market structure, never outcomes or prices. The holdout start (2025-11-01) does not move.
+- Forecast lag method: lag_model = 95th percentile of (product issue time − run time) from archived
+  text-product timestamps, rounded up to the next 15 min; if timestamps are unavailable, use the documented
+  dissemination time + 30 min. Lags are fixed in 2g, before any forecast-vs-price analysis.
+  Sensitivity: rerun headline results with lag + 60 min.
+- Forecast use: at any decision time, use the latest AVAILABLE run (run_time + lag <= decision time) of each
+  model; record forecast age (decision time − available time). Never interpolate between runs.
+- Labels: CLI high is the label; Kalshi expiration_value is the cross-check; disagreements are listed;
+  Kalshi wins for settlement of market outcomes.
+- Holdout handling in Phase 2: fetching and row counts are allowed on target dates >= 2025-11-01, and so is
+  label-vs-label QA (Kalshi vs CLI); no forecast-vs-label or model-vs-market metric.
+
 ## Key results
 - probe (NYC 2026-08-10): CLI high 85 == Kalshi expiration_value "85.00" (match). rules_primary = Central Park, NWS CLI.
 - MOS run schedule (KNYC, Aug 2026): NBS and GFS MAV both every 6 h (00/06/12/18Z). Daytime max stamped at ftime 00Z
@@ -61,3 +79,4 @@
 - 2026-11-12 1c: private repo EvanCedar/kalshi-weather-edge; first commit 09dcbda pre-registers holdout (>=2025-11-01) + look-ahead rule before any fetch; data/ ignore verified.
 - 2026-11-12 1d: scripts/probe_sources.py — all 5 sources OK; 18 raw files in data/raw/probe. Event KXHIGHNY-26AUG10: 6 brackets, winner T89; 38 hourly candles, 114/120 1-min candles (10-12 ET).
 - 2026-11-12 1d: KX series settlement_sources say "The Weather Company" but rules_primary says NWS CLI; rules win. KX /events page 1 reaches back only to 2026-04-28 → full paging needed.
+- 2026-11-12 2a: pre-registered start-date rule, lag method (p95 issue−run, ceil 15 min; +60 min sensitivity), forecast-use rule; proposal PDF added to docs/ (commit "Phase 2a").
