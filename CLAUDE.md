@@ -1,0 +1,54 @@
+# CLAUDE.md — kalshi-weather-edge
+
+## How to work with me
+- ONE sub-step at a time: explain what it does and why (1–2 lines per design choice), give complete code,
+  say exactly where to run it (VS Code PowerShell + folder, or notebook + cell), give the expected output,
+  then STOP and wait for me to paste results.
+- Python: C:/Users/EMC61/weather-prediction/.venv/Scripts/python.exe only; never bare python/py.
+- Don't install packages without asking. Use stdlib urllib for HTTP.
+- Print tables with .to_string(). Show before/after folder trees when files are created or moved.
+- Ask before anything destructive (deleting/moving files, overwriting outputs, reset --hard, force push,
+  changing remotes, editing .gitignore after the first commit).
+- After each sub-step, propose 1–3 terse CLAUDE.md log lines and wait for my OK before editing.
+
+## Repo / data rules
+- Repo: kalshi-weather-edge (private, GitHub EvanCedar), at C:\Users\EMC61\weather-prediction\kalshi-weather-edge;
+  shares ..\.venv with the pilot repo.
+- All data lives in data/ (raw/{kalshi,iem_mos,iem_cli,probe}, clean/); data/ is git-ignored from the first commit.
+- Never commit data. Never touch the old pilot repo (EvanCedar/weather-market-ml).
+- Fetchers live in scripts/ (committed); notebooks at the repo root.
+- Polite fetching: User-Agent "kalshi-weather-edge research script", <= 4 requests/s; save every raw response.
+
+## Project
+- Course: ECE5424G/CS5824, Evan Cedar with Noah Knauf. Aims 1–4 as in docs/Weather_Market_Proposal_Cedar.pdf.
+- Question: do weather forecasts carry information beyond Kalshi daily-high market prices (NY, Chicago, Miami),
+  and does any edge survive fees?
+- Pilot (old repo, 25 days, Jul–Sep 2026): NWS cold bias drifted over Aug–Sep; 25 test dates resolve only ~0.2 °F;
+  archive labels were not settlement values.
+- Restart uses multi-year public data: Kalshi API (markets, settlements, candlesticks with yes_bid/yes_ask OHLC),
+  IEM MOS archive (NBS, GFS MAV; stored by model run time), IEM CLI archive (official NWS Daily Climate Report highs).
+- Phase 1: repo setup + one-day probe of every source. Later phases scale up fetching, then modeling.
+- Nothing is copied from the pilot except the proposal PDF and these working rules.
+
+## Key decisions (pre-registered in the first commit, before any data was fetched)
+- Stations: NY = Central Park (KNYC), Chicago = Midway (KMDW), Miami = Miami Intl (KMIA).
+  Verified per market from rules_primary text.
+- Label = official CLI high (IEM CLI archive). Kalshi expiration_value is the cross-check; disagreements are listed,
+  and Kalshi wins for anything market-related.
+- Look-ahead rule: every forecast is used at its AVAILABLE time, never its run time. available_time = run_time + lag;
+  the lag per model is fixed before any modeling, from documented dissemination times and a check against the data
+  (Phase 2). Prices are used at candle END time.
+- HOLDOUT (untouched): target dates >= 2025-11-01. Development = all earlier dates. Fetching holdout data and counting
+  rows is allowed; computing any forecast-vs-label or model-vs-market metric on holdout dates is NOT, until the final
+  pre-registered evaluation. Jul 5–Sep 4 2026 was seen in the pilot (different labels/forecasts): the final report
+  gives holdout results with and without those dates.
+- The primary analysis start date is chosen by a rule fixed in Phase 2 (e.g. first date all 3 cities have
+  current-format markets), before looking at outcomes.
+
+## Key results
+(none yet)
+
+## Log
+- 2026-11-12 1a: env OK — git 2.56, gh 2.103 (authed EvanCedar), py 3.12.10, pandas 2.3.3, numpy 2.5.4, scipy 1.18.1, mpl 3.11.2; no sklearn; C: 527 GB free, no D:.
+- 2026-11-12 1a: pyarrow 26.0.1 installed in shared .venv (pandas unchanged at 2.3.3).
+- 2026-11-12 1b: skeleton created, git init (main).
