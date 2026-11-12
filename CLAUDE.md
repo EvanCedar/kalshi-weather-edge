@@ -44,6 +44,19 @@
   gives holdout results with and without those dates.
 - The primary analysis start date is chosen by a rule fixed in Phase 2 (e.g. first date all 3 cities have
   current-format markets), before looking at outcomes.
+- AMENDMENT 2026-11-12 (Phase 2c, clarifies the PRE-REGISTERED start-date rule; made after the Miami wording
+  ambiguity surfaced; based on market structure and label agreement only, never outcomes vs forecasts or prices):
+  1. Strikes: missing strike_type/floor_strike/cap_strike are filled from the market ticker (-T<x> tail: lower T of
+     the event = less/cap, higher = greater/floor; -B<x.5> = between x−0.5..x+0.5). Validated first: on every market
+     with stored strikes, ticker-parsed strikes must equal stored strikes (match rate + mismatches printed in 2c).
+  2. Station test: passes if rules_primary names the CLI station, OR names the city and the NWS Daily/Climatological
+     Climate Report AND Kalshi expiration_value equals that station's CLI high on >= 99% of the affected dates
+     (checked in 2d).
+  3. Start >= the first date on which every city has an event. Expected Start = 2023-05-11, conditional on item 2
+     passing in 2d; otherwise fallback Start = 2025-04-26.
+  4. Settlement source changed 2026-08-14 (holdout only) to "according to The Weather Company": Aims 2 and 4 use
+     Kalshi result/expiration_value; Aim 1 uses the CLI high. If CLI and expiration_value agree on < 99% of dates
+     from 2026-08-14 on, holdout results are reported split at 2026-08-14.
 
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
