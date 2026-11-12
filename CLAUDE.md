@@ -46,9 +46,18 @@
   current-format markets), before looking at outcomes.
 
 ## Key results
-(none yet)
+- probe (NYC 2026-08-10): CLI high 85 == Kalshi expiration_value "85.00" (match). rules_primary = Central Park, NWS CLI.
+- MOS run schedule (KNYC, Aug 2026): NBS and GFS MAV both every 6 h (00/06/12/18Z). Daytime max stamped at ftime 00Z
+  next day (NBS `txn` + `xnd`, GFS `n_x`); 12Z rows are the overnight min. NBS archive: 2018-11-07..2020-02-25 runs
+  0/7/12/19Z; 2020-02-26..2026-05-05 only 1/7/13/19Z; after 2026-05-05 0/6/12/18Z (IEM /mos page).
+- Kalshi: markets settled before historical cutoff (2026-09-13 at probe time) are only in /historical/markets*; historical
+  candles use `close`/`volume`, live use `close_dollars`/`volume_fp`. Current series KXHIGHNY/KXHIGHCHI/KXHIGHMIA;
+  legacy HIGHNY/HIGHCHI/HIGHMIA return 0 events from /events (unresolved).
 
 ## Log
 - 2026-11-12 1a: env OK — git 2.56, gh 2.103 (authed EvanCedar), py 3.12.10, pandas 2.3.3, numpy 2.5.4, scipy 1.18.1, mpl 3.11.2; no sklearn; C: 527 GB free, no D:.
 - 2026-11-12 1a: pyarrow 26.0.1 installed in shared .venv (pandas unchanged at 2.3.3).
 - 2026-11-12 1b: skeleton created, git init (main).
+- 2026-11-12 1c: private repo EvanCedar/kalshi-weather-edge; first commit 09dcbda pre-registers holdout (>=2025-11-01) + look-ahead rule before any fetch; data/ ignore verified.
+- 2026-11-12 1d: scripts/probe_sources.py — all 5 sources OK; 18 raw files in data/raw/probe. Event KXHIGHNY-26AUG10: 6 brackets, winner T89; 38 hourly candles, 114/120 1-min candles (10-12 ET).
+- 2026-11-12 1d: KX series settlement_sources say "The Weather Company" but rules_primary says NWS CLI; rules win. KX /events page 1 reaches back only to 2026-04-28 → full paging needed.
