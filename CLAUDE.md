@@ -108,6 +108,10 @@
 - 2g: IEM AFOS 'entered' = WMO header time = cycle time (no issue time); archive keeps ~1 day. NOMADS posting lag:
   MAV median 4:11, p95 4:14, max 4:21 (40 runs, Nov 2026); NBS median 1:08, p95/max 1:15 (16 runs). NBM v5.0
   availability table ambiguous; no MAV issuance time documented (NCEP job end ~cycle+5:10).
+- Candles: emitted only in hours with activity (pilot: 34/50 markets have internal gaps, median 32.5 rows of ~38 h)
+  → as-of forward-fill the last quote in Phase 3. Empty book = bid 0.00 (34% of hours) / ask 1.00 (3.5%); bid/ask never
+  null; price_close null in 31% of hours. Historical markets cannot be batched; live batches capped by the union-window
+  candle count.
 
 ## Log
 - 2026-11-12 1a: env OK — git 2.56, gh 2.103 (authed EvanCedar), py 3.12.10, pandas 2.3.3, numpy 2.5.4, scipy 1.18.1, mpl 3.11.2; no sklearn; C: 527 GB free, no D:.
@@ -120,3 +124,4 @@
 - 2026-11-12 2d: cli_highs.parquet 4,231 rows (KNYC/KMDW/KMIA 2023–2026, 12 req); 6 null highs.
 - 2026-11-12 2e: fetch_iem_mos.py, 258 req, 0 failed; numeric conversion lost 0 values (text cols: t06, t12, cld, obv, typ).
 - 2026-11-12 2g: measure_mos_lag.py; >=200-run archive sample impossible (no archived issue times); lags MAV 5:45, NBS 1:45 by amendment.
+- 2026-11-12 2f pilot: 50 markets (40 hist across city×year, 10 live, 23 holdout), 0 failures, ~4 req/s, resume verified (rerun = 0 network requests). Live batches by date: 16 requests.

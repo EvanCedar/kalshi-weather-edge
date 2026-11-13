@@ -41,6 +41,7 @@ class Fetcher:
         self.fail_csv = self.dir / "_failures.csv"
         self.n_net = self.n_cache = 0
         self.failures = []  # (url, params, cache_path, status, note)
+        self.quiet = []  # expected non-200 responses (quiet_codes), e.g. 404 on a probe
         self._last = 0.0
 
     def get(self, url, params, cache_path, quiet_codes=()):
@@ -75,10 +76,12 @@ class Fetcher:
             cache_path.parent.mkdir(parents=True, exist_ok=True)
             cache_path.write_text(text, encoding="utf-8")
             return text
+        if status in quiet_codes:  # expected (e.g. 404 probe): not logged, not retried
+            self.quiet.append((url, status))
+            return None
         self.failures.append((url, params, cache_path, status, text[:200]))
-        if status not in quiet_codes:
-            with open(self.fail_csv, "a", newline="", encoding="utf-8") as fh:
-                csv.writer(fh).writerow([datetime.now(timezone.utc).isoformat(), status, full, text[:200]])
+        with open(self.fail_csv, "a", newline="", encoding="utf-8") as fh:
+            csv.writer(fh).writerow([datetime.now(timezone.utc).isoformat(), status, full, text[:200]])
         return None
 
     def retry_failures(self):
@@ -90,4 +93,5 @@ class Fetcher:
         return self.failures
 
     def summary(self):
-        print(f"  requests: {self.n_net:,} network, {self.n_cache:,} from cache, {len(self.failures)} failed")
+        print(f"  requests: {self.n_net:,} network, {self.n_cache:,} from cache, {len(self.failures)} failed, "
+              f"{len(self.quiet)} expected non-200 (not retried)")
