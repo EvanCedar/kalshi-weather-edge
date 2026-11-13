@@ -92,6 +92,12 @@
 - CLI vs expiration_value since 2023: 6 disagreements (2 change the winning bracket: MIA 2024-11-27, MIA 2026-08-29);
   8 settled events lack a CLI value; 207 finalized events have empty expiration_value but CLI is inside the winning
   bracket on 205/205 checked.
+- MOS 2023-05-04..2026-11-12: NBS 356,753 rows / GFS 324,513; ~4 runs/day; missing runs NBS 29 (incl. 2026-11-03 18Z..
+  11-04 12Z), GFS 15. NBS cycle switch 1/7/13/19Z→0/6/12/18Z confirmed (overlap 2026-04-30..05-05). Daytime max at 00Z
+  is present for all leads >24 h; for leads <=24 h only in runs issued before the max window (GFS 00/06Z).
+  xnd fill == txn fill at 00Z (0 rows where only one is null).
+  Implication: at decision times on the target day only the 00/06Z GFS (and early NBS) runs carry a same-day max;
+  at the day-before cutoff (~24–28 h lead) all runs do.
 
 ## Log
 - 2026-11-12 1a: env OK — git 2.56, gh 2.103 (authed EvanCedar), py 3.12.10, pandas 2.3.3, numpy 2.5.4, scipy 1.18.1, mpl 3.11.2; no sklearn; C: 527 GB free, no D:.
@@ -102,3 +108,4 @@
 - 2026-11-12 1d: KX series settlement_sources say "The Weather Company" but rules_primary says NWS CLI; rules win. KX /events page 1 reaches back only to 2026-04-28 → full paging needed.
 - 2026-11-12 2a: pre-registered start-date rule, lag method (p95 issue−run, ceil 15 min; +60 min sensitivity), forecast-use rule; proposal PDF added to docs/ (commit "Phase 2a").
 - 2026-11-12 2d: cli_highs.parquet 4,231 rows (KNYC/KMDW/KMIA 2023–2026, 12 req); 6 null highs.
+- 2026-11-12 2e: fetch_iem_mos.py, 258 req, 0 failed; numeric conversion lost 0 values (text cols: t06, t12, cld, obv, typ).
