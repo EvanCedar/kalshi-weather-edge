@@ -112,6 +112,11 @@
   → as-of forward-fill the last quote in Phase 3. Empty book = bid 0.00 (34% of hours) / ask 1.00 (3.5%); bid/ask never
   null; price_close null in 31% of hours. Historical markets cannot be batched; live batches capped by the union-window
   candle count.
+- Candles (2f full): 609,229 hourly rows, 23,038 markets (all closed markets with target_date >= 2023-05-11; 36 open
+  skipped), 0 failures. Rows/market median 28.5 (p5 5, max 42); median by year ~16–21 (2023–24) vs ~33–39 (2025–26);
+  1,498 markets <= 5 rows. bid=0.00 in 31% of hours, ask=1.00 in 4%, price_close null 37%. 6,768 holdout markets.
+- Phase 3 to-do (from Phase 2): as-of forward-fill quotes; pre-register a liquidity/quote-validity filter
+  (bid 0 / ask 1 = no quote) before any model-vs-market metric.
 
 ## Log
 - 2026-11-12 1a: env OK — git 2.56, gh 2.103 (authed EvanCedar), py 3.12.10, pandas 2.3.3, numpy 2.5.4, scipy 1.18.1, mpl 3.11.2; no sklearn; C: 527 GB free, no D:.
@@ -121,7 +126,11 @@
 - 2026-11-12 1d: scripts/probe_sources.py — all 5 sources OK; 18 raw files in data/raw/probe. Event KXHIGHNY-26AUG10: 6 brackets, winner T89; 38 hourly candles, 114/120 1-min candles (10-12 ET).
 - 2026-11-12 1d: KX series settlement_sources say "The Weather Company" but rules_primary says NWS CLI; rules win. KX /events page 1 reaches back only to 2026-04-28 → full paging needed.
 - 2026-11-12 2a: pre-registered start-date rule, lag method (p95 issue−run, ceil 15 min; +60 min sensitivity), forecast-use rule; proposal PDF added to docs/ (commit "Phase 2a").
+- 2026-11-12 2b: catalog 27,531 markets (KXHIGHNY/CHI/MIA, hist+live, 51 req); legacy HIGH* events returned via series_ticker=KX*, renamed to KX* prefix 2024-10-24; NHIGH/CHIHIGH don't exist.
+- 2026-11-12 2c: Start rule amended (bc52c46); ticker-parsed strikes == stored on 24,681/24,681; Start = 2023-05-11 (905 dev days/city).
 - 2026-11-12 2d: cli_highs.parquet 4,231 rows (KNYC/KMDW/KMIA 2023–2026, 12 req); 6 null highs.
 - 2026-11-12 2e: fetch_iem_mos.py, 258 req, 0 failed; numeric conversion lost 0 values (text cols: t06, t12, cld, obv, typ).
 - 2026-11-12 2g: measure_mos_lag.py; >=200-run archive sample impossible (no archived issue times); lags MAV 5:45, NBS 1:45 by amendment.
 - 2026-11-12 2f pilot: 50 markets (40 hist across city×year, 10 live, 23 holdout), 0 failures, ~4 req/s, resume verified (rerun = 0 network requests). Live batches by date: 16 requests.
+- 2026-11-13 2f: full candle fetch 21,916 network req in 97 min (3.75 req/s), 0 failed; candles_1h.parquet 8.1 MB, raw cache 204 MB.
+- 2026-11-13 2h: Phase 2 complete — catalog, CLI labels, MOS (NBS/GFS), lags, hourly candles. No forecast-vs-label or model-vs-market metric computed.
