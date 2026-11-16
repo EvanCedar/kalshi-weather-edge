@@ -114,6 +114,16 @@
 - Aim 2 design (Phase 5): at L28/L16/L6/L2, compare the market (valid-quote mid, normalized) vs the weather model on
   the same brackets: Brier and ladder log loss, reliability by price bin (0–10, 10–30, 30–70, 70–90, 90–100¢),
   paired date-block bootstrap differences; BH q-values over all Aim 2 tests, accept q < 0.10.
+- AMENDMENT 2026-11-16 (Phase 3d; made before any metric, based on market-side coverage only, no outcomes or
+  forecasts compared):
+  1. Decision times: drop L6 and L2 (by 18:00 local the daily high has usually occurred; quotes collapse to 0/1).
+     Add L36 = 12:00 local day before, Aim 2 only. Remaining: L36 (Aim 2), L28 (primary, all aims), L16 (secondary).
+  2. Quote validity: two-sided valid = bid > 0, ask < 1, spread <= 0.10, age <= 6 h → price = mid. One-sided cheap
+     valid = bid = 0, ask <= 0.05, age <= 6 h → price = ask/2. Otherwise invalid. Reason: bid = 0 on cheap tails is a
+     real "≈1–2%" price, and excluding it removes the longshot bin the favorite–longshot hypothesis is about.
+  3. Aim 2 primary metric = per-bracket Brier on valid brackets (raw price), model vs market on the same brackets.
+     Secondary: ladder log loss and normalized prices on full ladders only.
+  4. Aim 4 tradeable = ask < 1 and age <= 6 h (trades pay the ask; bid irrelevant).
 
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
@@ -160,6 +170,18 @@
 - Candles (2f full): 609,229 hourly rows, 23,038 markets (all closed markets with target_date >= 2023-05-11; 36 open
   skipped), 0 failures. Rows/market median 28.5 (p5 5, max 42); median by year ~16–21 (2023–24) vs ~33–39 (2025–26);
   1,498 markets <= 5 rows. bid=0.00 in 31% of hours, ask=1.00 in 4%, price_close null 37%. 6,768 holdout markets.
+- 3b features (rebuilt after the 2026-11-16 amendment): 11,529 rows (3 cities × 1,281 days × L36/L28/L16; dev 905 /
+  holdout 376 days), NBS/MAV never missing. NY/MIA in daylight time: L28/L16 are only 15 min after MAV availability
+  (18Z/06Z + 5:45) → +60 sensitivity switches MAV run on 46% of L28/L16 rows (L36 10%; NBS <= 0.3%); kept as
+  pre-registered (no amendment). Labels: cli 3,833, expiration_value 8, dropped 2 (MIA 2024-11-05, 2026-04-11).
+- 3d snapshots (amended rules): 69,096 rows (23,032 markets × L36/L28/L16); dropped HIGHCHI-24FEB28. Valid share
+  (two- or one-sided) L28 0.57→1.00 (2023→2026), L36 0.66→0.99, L16 0.21→1.00; one-sided adds 5–27 points. Events
+  with no valid bracket: L36 3.8%, L28 2.2%, L16 26% (almost all 2023–24). Full ladders (3a definition) L28 10–49% by
+  year; every-bracket-valid (amended) L28 6% (2023) → 100% (2026). Sum of mids on full ladders median 1.04–1.08.
+- 3c: NBS txn max = 18-h window 12Z (target day) → 06Z (next day), printed at 00Z; min 00Z–18Z at 12Z; xnd = SD of
+  max/min (NBM v5.0 text card, vlab.noaa.gov/web/mdl/nbm-textcard-v5.0; v4.x assumed same, not verified). Local:
+  Eastern 07–01 EST / 08–02 EDT, Central 06–00 CST / 07–01 CDT, so it extends past the CLI day's midnight. MAV N/X
+  "daytime maximum" hours are not stated on the MAV card (7 am–7 pm LST is unverified).
 - Phase 3 to-do (from Phase 2): as-of forward-fill quotes; pre-register a liquidity/quote-validity filter
   (bid 0 / ask 1 = no quote) before any model-vs-market metric.
 
@@ -180,3 +202,6 @@
 - 2026-11-13 2f: full candle fetch 21,916 network req in 97 min (3.75 req/s), 0 failed; candles_1h.parquet 8.1 MB, raw cache 204 MB.
 - 2026-11-13 2h: Phase 2 complete — catalog, CLI labels, MOS (NBS/GFS), lags, hourly candles. No forecast-vs-label or model-vs-market metric computed.
 - 2026-11-16 3a: Phase 3 pre-registration committed (decision times L28/L16/L6/L2, forecast/quote rules, valid-quote filter, fees, Aim 1–2 designs; no RBF; normalization only on full ladders).
+- 2026-11-16 3b: build_features.py → features.parquet + features_lag60.parquet; duplicate rule keeps HIGHCHI-2-24FEB28.
+- 2026-11-16 3c: NBS txn window documented from the NBM v5.0 text card (no data comparison).
+- 2026-11-16 3d: build_market_snapshots.py; amendment (drop L6/L2, add L36; one-sided cheap quotes valid; Aim 2 primary = per-bracket Brier; Aim 4 tradeable) made on market-side coverage only; features + snapshots rebuilt.
