@@ -124,6 +124,13 @@
   3. Aim 2 primary metric = per-bracket Brier on valid brackets (raw price), model vs market on the same brackets.
      Secondary: ladder log loss and normalized prices on full ladders only.
   4. Aim 4 tradeable = ask < 1 and age <= 6 h (trades pay the ask; bid irrelevant).
+- AMENDMENT 2026-11-16 (Phase 3d follow-up; made before any metric, based on market-side coverage only):
+  1. Full ladder (Aim 2 secondary metrics: ladder log loss, normalized prices) = every bracket of the event valid
+     under the amended rule (two- or one-sided); normalized price = price / sum of prices over the event
+     (snapshot columns `all_valid`, `norm_price`). The 3a definition (`full_ladder`, `norm_mid`: all quoted, none
+     bid 0 / ask 1) predates the one-sided rule and contradicts it; those columns are kept but NOT USED.
+  2. Reporting by year: every Aim 2 development result is also reported by target year (2023 May–Dec, 2024,
+     2025 Jan–Oct), with bracket counts. Descriptive only; no extra tests (not in the BH family).
 
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
@@ -178,6 +185,8 @@
   (two- or one-sided) L28 0.57→1.00 (2023→2026), L36 0.66→0.99, L16 0.21→1.00; one-sided adds 5–27 points. Events
   with no valid bracket: L36 3.8%, L28 2.2%, L16 26% (almost all 2023–24). Full ladders (3a definition) L28 10–49% by
   year; every-bracket-valid (amended) L28 6% (2023) → 100% (2026). Sum of mids on full ladders median 1.04–1.08.
+  Implication: pooled development Aim 2 results are weighted toward 2025, because 2023–24 coverage is low (L16
+  especially: valid 0.21/0.29, 26% of events with no valid bracket); the holdout has ~100% coverage → also report by year.
 - 3c: NBS txn max = 18-h window 12Z (target day) → 06Z (next day), printed at 00Z; min 00Z–18Z at 12Z; xnd = SD of
   max/min (NBM v5.0 text card, vlab.noaa.gov/web/mdl/nbm-textcard-v5.0; v4.x assumed same, not verified). Local:
   Eastern 07–01 EST / 08–02 EDT, Central 06–00 CST / 07–01 CDT, so it extends past the CLI day's midnight. MAV N/X
@@ -205,3 +214,4 @@
 - 2026-11-16 3b: build_features.py → features.parquet + features_lag60.parquet; duplicate rule keeps HIGHCHI-2-24FEB28.
 - 2026-11-16 3c: NBS txn window documented from the NBM v5.0 text card (no data comparison).
 - 2026-11-16 3d: build_market_snapshots.py; amendment (drop L6/L2, add L36; one-sided cheap quotes valid; Aim 2 primary = per-bracket Brier; Aim 4 tradeable) made on market-side coverage only; features + snapshots rebuilt.
+- 2026-11-16 3d: amendment — full ladder = every bracket valid (all_valid/norm_price; 3a full_ladder/norm_mid not used); Aim 2 dev results also reported by year.
