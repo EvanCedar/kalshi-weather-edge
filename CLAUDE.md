@@ -1,5 +1,7 @@
 # CLAUDE.md — kalshi-weather-edge
 
+Roadmap and open decisions: @CLAUDE_PLANNING.md (read at the start of every session)
+
 ## How to work with me
 - ONE sub-step at a time: explain what it does and why (1–2 lines per design choice), give complete code,
   say exactly where to run it (VS Code PowerShell + folder, or notebook + cell), give the expected output,
