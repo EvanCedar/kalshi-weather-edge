@@ -70,6 +70,51 @@
   MAV 4:11, NBS 1:08), with response windows starting before the event. The conservative lags above apply to
   decision-time features (Aims 1, 2, 4).
 
+## Phase 3 pre-registration (committed before any Phase 3 table is built)
+- Periods: development = target dates 2023-05-11 .. 2025-10-31; holdout = 2025-11-01 .. 2026-11-11 (fixed; later
+  refetches do not extend it).
+- Decision times (local clock time in each city's time zone, DST-aware; lead = time to the end of the target day):
+  L28 = 20:00 day before (PRIMARY, all aims); L16 = 08:00 target day (secondary); L6 = 18:00 target day and
+  L2 = 22:00 target day (Aim 2 only).
+- Forecast at a decision time: for each model, the latest run with runtime + lag <= decision time (MAV 5:45, NBS 1:45;
+  sensitivity +60 min) that has a non-null max for the target date (NBS txn / MAV n_x at ftime = 00Z after the target
+  date). Record runtime, age (decision − runtime) and xnd. If none exists, the value is missing (no other fallback, no
+  interpolation).
+- Market quote at a decision time: the last candle with end_period_ts <= decision time (as-of, never backward). Record
+  bid, ask, last trade (last non-null price_close), quote age (decision time − end_period_ts of that candle, i.e. time
+  since the quote last changed), cumulative volume. No candle yet = no quote.
+  - mid = (bid + ask)/2, always.
+  - valid quote (PRIMARY filter) = bid > 0 AND ask < 1 AND ask − bid <= 0.10 AND quote age <= 6 h.
+  - Market probabilities are reported raw (mid) and ladder-normalized (mid / sum of mids over the event). Normalized
+    values exist only for full ladders: every bracket of the event has a quote and none has bid = 0 or ask = 1;
+    otherwise normalized = missing (counted and reported).
+  - All probabilities (model and market) are clipped to [0.005, 0.995] before log loss.
+- Duplicate events: if a city-day has more than one event, keep the one with the larger total volume.
+- Labels: as registered (CLI high, else expiration_value, else drop; Aims 2/4 settle on Kalshi result).
+- Bracket semantics (verified in Phase 2) as model intervals: between F (cap F+1) = F..F+1 inclusive → [F−0.5, F+1.5);
+  less cap X → T < X−0.5; greater floor X → T > X+0.5.
+- Fees (Aim 4): taker fee per one-contract trade = ceil_to_cent(0.07 × P × (1−P)) for all dates; sensitivity at 2× fee.
+  No maker trading. The dated fee history is not verified (stated in the paper).
+- Aim 1 design (Phase 4):
+  - Walk-forward on development dates. Test months 2024-05 .. 2025-10; before each test month, refit on the trailing
+    365 days of labeled dates before it (all cities of a date together; preprocessing fit on the training window only).
+    Separate fits per decision time (L28, L16).
+  - μ: OLS T ~ city + NBS + MAV.
+  - P_fixed: Normal(μ, σ_city), σ_city = SD of training-window residuals.
+  - P_scaled: Normal(μ, σ), log σ = c0 + c_city + c1·XND + c2·|NBS − MAV|, fit by Gaussian maximum likelihood with μ
+    fixed from the OLS.
+  - Climatology reference: bracket frequency by city × calendar month in the training window (+ Laplace 1).
+  - No RBF network.
+  - Metrics: ladder log loss (−log p(winning bracket)), Brier per bracket, reliability diagram, MAE of μ; pooled and
+    by city; city-day counts.
+  - PRIMARY: P_scaled vs P_fixed, ladder log loss at L28; paired date-block bootstrap (whole dates, B = 2000,
+    seed 5424); 95% CI. On development dates this is exploratory; the confirmatory test is the same comparison on
+    the holdout (Phase 8).
+  - Selection: the Aim 1 model with the lower development log loss at L28 = "the weather model" for Aims 2 and 4.
+- Aim 2 design (Phase 5): at L28/L16/L6/L2, compare the market (valid-quote mid, normalized) vs the weather model on
+  the same brackets: Brier and ladder log loss, reliability by price bin (0–10, 10–30, 30–70, 70–90, 90–100¢),
+  paired date-block bootstrap differences; BH q-values over all Aim 2 tests, accept q < 0.10.
+
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
   (a) an event exists on >= 95% of dates; (b) every event's rules_primary names the CLI station
@@ -134,3 +179,4 @@
 - 2026-11-12 2f pilot: 50 markets (40 hist across city×year, 10 live, 23 holdout), 0 failures, ~4 req/s, resume verified (rerun = 0 network requests). Live batches by date: 16 requests.
 - 2026-11-13 2f: full candle fetch 21,916 network req in 97 min (3.75 req/s), 0 failed; candles_1h.parquet 8.1 MB, raw cache 204 MB.
 - 2026-11-13 2h: Phase 2 complete — catalog, CLI labels, MOS (NBS/GFS), lags, hourly candles. No forecast-vs-label or model-vs-market metric computed.
+- 2026-11-16 3a: Phase 3 pre-registration committed (decision times L28/L16/L6/L2, forecast/quote rules, valid-quote filter, fees, Aim 1–2 designs; no RBF; normalization only on full ladders).
