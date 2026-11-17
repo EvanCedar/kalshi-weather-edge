@@ -213,6 +213,11 @@ Seen before this amendment: Aim 1 forecast-vs-label results on development (Phas
 15. Not run: the proposal's PIT uniformity test (6-bracket ladders; reliability diagrams cover calibration). Stated
     in the paper.
 16. Holdout: no snapshot or prediction row with target_date >= 2025-11-01 is loaded (asserted in code).
+17. Descriptive, overround check (ADDED 2026-11-16 after 5c, which printed only counts and market-only/model-only
+    sums; no metric combining y with p or price had been computed). On the brackets of full-ladder events (item 6) at
+    each decision time, compute Δ_B twice: (a) market raw `price` vs model p as stored; (b) market `norm_price` vs
+    model `p_model_norm`. Report both with 95% date-block CIs (item 7 bootstrap). The difference (a) − (b) shows how
+    much of Δ_B comes from ladder sums > 1. Not in the BH family; reported in 5f.
 
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
@@ -284,6 +289,9 @@ Seen before this amendment: Aim 1 forecast-vs-label results on development (Phas
   L28 city-days, LL moves < 0.001, selection unchanged.
   Implication: model probabilities exist only for the walk-forward test months, so Aim 2 on development covers
   2024-05..2025-10 (not 2023).
+- 5c: the price bins at ≥ 0.70 are nearly empty (≤ 69 brackets), because a 6-bracket ladder rarely has a ≥ 70¢ YES
+  the day before. The favorite–longshot question is answered through cheap YES brackets, which are equivalent to
+  expensive NO contracts because Brier is symmetric under p→1−p, y→1−y.
 - Phase 3 to-do (from Phase 2): as-of forward-fill quotes; pre-register a liquidity/quote-validity filter
   (bid 0 / ask 1 = no quote) before any model-vs-market metric.
 
@@ -318,3 +326,5 @@ Seen before this amendment: Aim 1 forecast-vs-label results on development (Phas
 - 2026-11-16 4h: Phase 4 complete — Aim 1 primary favors P_scaled (exploratory, dev); figures/aim1_reliability_L28.png; docs/phase4_summary.md.
 - 2026-11-16 5a: Phase 5 (Aim 2) pre-registration committed (5971062) before any model-vs-market or market-vs-outcome metric.
 - 2026-11-16 5b: aim2_core.py + test_aim2_core.py (884f0a9); 13/13 checks on hand/simulated data; bin inputs rounded to 9 decimals (float-edge fix); null rejection 0.13 at p<0.10 (200 sims, B=500).
+- 2026-11-16 5b-extra: --null-check (f318be0), 1,000 null sims × 500 dates, B=500: rejection 0.107 [0.089, 0.128] at p<0.10, 0.053 [0.041, 0.069] at p<0.05; p-values ~uniform → no change to the method.
+- 2026-11-16 5c: aim2_build.py (2242bc2) → aim2_table[_lag60].parquet, 29,646 rows; scored brackets L36 8,044 / L28 8,402 / L16 5,278; full ladders 845 / 920 / 412; common 4,214; result≠CLI winner: MIA 2024-11-27 (kept); price bins ≥ 0.70 nearly empty (≤ 69 brackets).
