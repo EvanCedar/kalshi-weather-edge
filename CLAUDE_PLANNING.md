@@ -99,6 +99,11 @@ Later:
 - Phase 8: exact list of confirmatory tests and the multiple-testing family. How holdout model probabilities are
   produced: walk-forward refits into holdout test months 2025-11..2026-11 (trailing 365 days, same code,
   aim1_walkforward.py holdout mode), then rebuild the Aim 2 table and run each pre-registered test once.
+  Candidate headline confirmatory test (decide and pre-register in Phase 7, before any holdout work): combined
+  model logit p = a + b_m·logit(price) + b_w·logit(p_model) with coefficients fit on development
+  (2024-05..2025-10, per decision time) and FROZEN; on the holdout compare its per-bracket Brier with the
+  market's (paired date-block bootstrap). Motivated by Phase 5 item 18 (b_w ≈ 0.35 in-sample). Also the
+  candidate extra Aim 4 arm.
 
 ## 6. Paper map (where each part comes from)
 - Data: docs/phase2_summary.md. Methods/pre-registration: CLAUDE.md Key decisions + amendments.
