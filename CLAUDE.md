@@ -134,6 +134,38 @@ Roadmap and open decisions: @CLAUDE_PLANNING.md (read at the start of every sess
   2. Reporting by year: every Aim 2 development result is also reported by target year (2023 May–Dec, 2024,
      2025 Jan–Oct), with bracket counts. Descriptive only; no extra tests (not in the BH family).
 
+## Phase 4 pre-registration (Aim 1; AMENDMENT 2026-11-16, committed before any fit on real labels)
+Made before any forecast-vs-label metric; answers the Phase 3 open questions. Holdout not touched in Phase 4
+(no fitting, predicting or metrics on target dates >= 2025-11-01).
+- Decision times: Aim 1 fit at L36, L28 and L16 (same specification, separate fits per decision time). PRIMARY
+  test = L28 only; L36 and L16 comparisons are secondary (estimates + 95% CIs, no acceptance claim).
+- Folds: test months 2024-05 .. 2025-10 (18). Training = labeled development dates in the 365 days before the first
+  day of the test month (the first fold, 2024-05, uses all available history, ~355 days). All cities of a date
+  together. Preprocessing (standardizing XND and |NBS−MAV|) fit on the training window only.
+- μ: OLS T ~ city dummies + NBS + MAV (shared slopes), per decision time per fold.
+- P_fixed: σ_city = SD (ddof=1) of that city's training residuals.
+- P_scaled: log σ = c0 + c_city + c1·z(XND) + c2·z(|NBS−MAV|), μ fixed from the OLS; minimize the Gaussian negative
+  log-likelihood of training residuals (scipy.optimize.minimize, L-BFGS-B, start c0 = log pooled residual SD, rest 0).
+- Climatology: per city × calendar month, the integer CLI highs in the training window; support = integers
+  (min − 10) .. (max + 10); counts + 1 (Laplace); P(bracket) = sum over the integers inside its interval.
+- Model bracket probability = Φ((hi − μ)/σ) − Φ((lo − μ)/σ), lo/hi = stored intervals (±0.5 already applied; tails
+  ±∞); no other continuity adjustment; then clip to [0.005, 0.995].
+- Labels: city-days with no label are excluded everywhere. City-days with a label but no Kalshi event are used in
+  training, not in testing (no ladder to score). Winning bracket for scoring = the bracket whose interval contains
+  the Aim 1 label (CLI rule).
+- Metrics per model × decision time: ladder log loss (mean over city-days of −log p(winning bracket)), Brier (mean
+  over brackets of (p − y)²), MAE of μ, share of labels inside μ ± 1.2816σ (80% interval). Pooled, by city, by year
+  (by-city / by-year descriptive).
+- PRIMARY: Δ = P_scaled − P_fixed ladder log loss at L28, pooled over development test dates; paired date-block
+  bootstrap (whole dates, B = 2000, seed 5424); 95% percentile CI; share of resamples with Δ < 0. Exploratory on
+  development; confirmatory on the holdout (Phase 8).
+- Selection (from Phase 3): the model with the lower development ladder log loss at L28 = "the weather model" for
+  Aims 2 and 4.
+- Reliability: per model at L28, bracket probabilities binned [0, .05, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1]; mean
+  predicted vs observed frequency with counts; figures/aim1_reliability_L28.png.
+- Lag sensitivity: rerun the full L28 metrics table (all models) on features_lag60.parquet.
+- Forecast window vs CLI day mismatch (NBS 12Z–06Z, MAV unverified): documented limitation, no fix.
+
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
   (a) an event exists on >= 95% of dates; (b) every event's rules_primary names the CLI station
@@ -217,3 +249,4 @@ Roadmap and open decisions: @CLAUDE_PLANNING.md (read at the start of every sess
 - 2026-11-16 3c: NBS txn window documented from the NBM v5.0 text card (no data comparison).
 - 2026-11-16 3d: build_market_snapshots.py; amendment (drop L6/L2, add L36; one-sided cheap quotes valid; Aim 2 primary = per-bracket Brier; Aim 4 tradeable) made on market-side coverage only; features + snapshots rebuilt.
 - 2026-11-16 3d: amendment — full ladder = every bracket valid (all_valid/norm_price; 3a full_ladder/norm_mid not used); Aim 2 dev results also reported by year.
+- 2026-11-16 4a: Phase 4 (Aim 1) amendment committed before any fit on real labels (L36 fit, climatology, scoring, folds, bootstrap, lag60 rerun).
