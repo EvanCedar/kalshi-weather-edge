@@ -2,7 +2,9 @@
 
 Run from the repo root:
     C:/Users/EMC61/weather-prediction/.venv/Scripts/python.exe scripts/test_aim2_core.py
+    C:/Users/EMC61/weather-prediction/.venv/Scripts/python.exe scripts/test_aim2_core.py --null-check   (5b-extra)
 """
+import sys
 import time
 
 import numpy as np
@@ -18,6 +20,65 @@ ok_all = []
 def check(name, cond):
     ok_all.append(bool(cond))
     print(f"  [{'PASS' if cond else 'FAIL'}] {name}")
+
+
+# ---------- simulation helpers ----------
+LO = np.array([-np.inf, 66.5, 68.5, 70.5, 72.5, 74.5])
+HI = np.array([66.5, 68.5, 70.5, 72.5, 74.5, np.inf])
+
+
+def ladder(mu, sigma):
+    return norm.cdf((HI - mu[:, None]) / sigma) - norm.cdf((LO - mu[:, None]) / sigma)
+
+
+def simulate(n_dates, noise_a, noise_b, rng):
+    """One 6-bracket ladder per date; truth q, forecasters A and B with forecast-centre errors noise_a / noise_b."""
+    mu = 70.5 + rng.normal(0, 2, n_dates)
+    q = ladder(mu, 2.0)
+    win = np.array([rng.choice(6, p=qi / qi.sum()) for qi in q])
+    y = np.zeros_like(q)
+    y[np.arange(n_dates), win] = 1
+    pa = ladder(mu + rng.normal(0, noise_a, n_dates), 2.0)
+    pb = ladder(mu + rng.normal(0, noise_b, n_dates), 2.0)
+    dates = np.repeat(np.arange(n_dates), 6)
+    diff = (c.brier_terms(pa.ravel(), y.ravel()) - c.brier_terms(pb.ravel(), y.ravel()))
+    true_delta = float(np.mean((pa - q) ** 2 - (pb - q) ** 2))  # E[(p−y)^2] = (p−q)^2 + q(1−q), given forecasts
+    return dates, diff, true_delta
+
+
+def wilson(k, n, z=1.959964):
+    ph = k / n
+    centre = (ph + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * np.sqrt(ph * (1 - ph) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return centre - half, centre + half
+
+
+def null_check(n_sims=1000, n_dates=500, n_boot=500):
+    """5b-extra (diagnostic only): null calibration of the date-block bootstrap p-value (same setup as check 6)."""
+    print(f"== 5b-extra null check: {n_sims} simulations x {n_dates} dates x 6 brackets, two equally good forecasters "
+          f"(centre error SD 1.0), B = {n_boot}, seed 5424")
+    t0 = time.time()
+    rng = np.random.default_rng(5424)
+    ps = np.array([c.bootstrap_mean(*simulate(n_dates, 1.0, 1.0, rng)[:2], n_boot=n_boot, seed=5424)["p"]
+                   for _ in range(n_sims)])
+    for a in (0.10, 0.05):
+        k = int((ps < a).sum())
+        lo, hi = wilson(k, n_sims)
+        print(f"  rejection rate at p < {a:.2f}: {k / n_sims:.3f} ({k}/{n_sims}); 95% Wilson CI [{lo:.3f}, {hi:.3f}]")
+    counts, _ = np.histogram(ps, bins=np.linspace(0, 1, 11))
+    print("  null p-value histogram (counts per decile; uniform = 100 each):")
+    print(pd.Series(counts, index=[f"[{i / 10:.1f},{(i + 1) / 10:.1f})" for i in range(10)]).to_string())
+    lo10, hi10 = wilson(int((ps < 0.10).sum()), n_sims)
+    verdict = ("CI includes 0.10 -> nothing changes" if lo10 <= 0.10 <= hi10 else
+               "CI lower bound above 0.10 -> keep method, record rate as a caveat" if lo10 > 0.10 else
+               "CI upper bound below 0.10 (conservative)")
+    print(f"  decision rule: {verdict}")
+    print(f"  runtime {time.time() - t0:.1f} s")
+
+
+if "--null-check" in sys.argv:
+    null_check()
+    sys.exit(0)
 
 
 # ---------- (1) Brier and log loss by hand ----------
@@ -75,30 +136,6 @@ print(f"  50 explicit resamples: every drawn date carries all its brackets (x ti
 print(f"  explicit-frame means vs fast bootstrap: max abs diff {np.max(np.abs(np.array(means) - res['boot'])):.2e}")
 check("block integrity holds", intact)
 check("fast bootstrap equals mean over explicitly resampled whole dates", np.allclose(means, res["boot"]))
-
-
-# ---------- simulation helpers ----------
-LO = np.array([-np.inf, 66.5, 68.5, 70.5, 72.5, 74.5])
-HI = np.array([66.5, 68.5, 70.5, 72.5, 74.5, np.inf])
-
-
-def ladder(mu, sigma):
-    return norm.cdf((HI - mu[:, None]) / sigma) - norm.cdf((LO - mu[:, None]) / sigma)
-
-
-def simulate(n_dates, noise_a, noise_b, rng):
-    """One 6-bracket ladder per date; truth q, forecasters A and B with forecast-centre errors noise_a / noise_b."""
-    mu = 70.5 + rng.normal(0, 2, n_dates)
-    q = ladder(mu, 2.0)
-    win = np.array([rng.choice(6, p=qi / qi.sum()) for qi in q])
-    y = np.zeros_like(q)
-    y[np.arange(n_dates), win] = 1
-    pa = ladder(mu + rng.normal(0, noise_a, n_dates), 2.0)
-    pb = ladder(mu + rng.normal(0, noise_b, n_dates), 2.0)
-    dates = np.repeat(np.arange(n_dates), 6)
-    diff = (c.brier_terms(pa.ravel(), y.ravel()) - c.brier_terms(pb.ravel(), y.ravel()))
-    true_delta = float(np.mean((pa - q) ** 2 - (pb - q) ** 2))  # E[(p−y)^2] = (p−q)^2 + q(1−q), given forecasts
-    return dates, diff, true_delta
 
 
 # ---------- (5) A truly better ----------

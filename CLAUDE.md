@@ -316,3 +316,5 @@ Seen before this amendment: Aim 1 forecast-vs-label results on development (Phas
 - 2026-11-16 4f: --secondary; Δ P_scaled−P_fixed L36 −0.044 [−0.055, −0.034], L16 −0.048 [−0.061, −0.035]; post-hoc week-block CI at L28 [−0.059, −0.037] (79 weeks); σ driven by XND (c1 > 0 in 18/18 folds) and MIA, |NBS−MAV| ≈ 0 at L28; negative Δ in every city and year; weather model = P_scaled; figures/aim1_reliability_L28.png.
 - 2026-11-16 4g: lag+60 rerun (aim1_*_lag60.parquet): MAV value changes on 461/1,646 L28 city-days, NBS 0; L28 LL P_fixed 1.379, P_scaled 1.330; Δ −0.049 [−0.061, −0.038]; selection unchanged (P_scaled).
 - 2026-11-16 4h: Phase 4 complete — Aim 1 primary favors P_scaled (exploratory, dev); figures/aim1_reliability_L28.png; docs/phase4_summary.md.
+- 2026-11-16 5a: Phase 5 (Aim 2) pre-registration committed (5971062) before any model-vs-market or market-vs-outcome metric.
+- 2026-11-16 5b: aim2_core.py + test_aim2_core.py (884f0a9); 13/13 checks on hand/simulated data; bin inputs rounded to 9 decimals (float-edge fix); null rejection 0.13 at p<0.10 (200 sims, B=500).
