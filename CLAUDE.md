@@ -225,6 +225,17 @@ Made before any forecast-vs-label metric; answers the Phase 3 open questions. Ho
   max/min (NBM v5.0 text card, vlab.noaa.gov/web/mdl/nbm-textcard-v5.0; v4.x assumed same, not verified). Local:
   Eastern 07–01 EST / 08–02 EDT, Central 06–00 CST / 07–01 CDT, so it extends past the CLI day's midnight. MAV N/X
   "daytime maximum" hours are not stated on the MAV card (7 am–7 pm LST is unverified).
+- 4 Aim 1 (walk-forward, dev test months 2024-05..2025-10, 1,646 city-days per decision time; P_scaled = weather
+  model): σ scaled by forecast uncertainty (XND) beats fixed σ; NBS–MAV disagreement adds ~nothing (c2 ≈ 0).
+  Ladder log loss L28 P_fixed 1.379 / P_scaled 1.331 / climatology 2.526. PRIMARY Δ = −0.048
+  [−0.060, −0.036], share Δ<0 = 1.00 (549 date blocks); post-hoc week blocks [−0.059, −0.037] (not pre-registered).
+  Secondary Δ: L36 −0.044 [−0.055, −0.034], L16 −0.048 [−0.061, −0.035]. Δ < 0 in every city and year (2024 −0.030,
+  2025 −0.062). L28 MAE 1.60 °F (MIA 1.10, NY 1.81, CHI 1.90); 80% coverage 0.84 (both; slightly wide).
+  μ: NBS weight ~0.80, MAV ~0.18, intercepts +1–2 °F, falling over time. σ: c1 (XND) ≈ +0.21 per SD, > 0 in
+  18/18 folds; c_MIA ≈ −0.39; c2 (|NBS−MAV|) ≈ 0 at L36/L28, +0.06 at L16. Lag+60: changes MAV on 28% of
+  L28 city-days, LL moves < 0.001, selection unchanged.
+  Implication: model probabilities exist only for the walk-forward test months, so Aim 2 on development covers
+  2024-05..2025-10 (not 2023).
 - Phase 3 to-do (from Phase 2): as-of forward-fill quotes; pre-register a liquidity/quote-validity filter
   (bid 0 / ask 1 = no quote) before any model-vs-market metric.
 
@@ -254,3 +265,6 @@ Made before any forecast-vs-label metric; answers the Phase 3 open questions. Ho
 - 2026-11-16 4c: aim1_walkforward.py --folds; 18 folds, train 1,068 (fold 1, 356 days) / 1,094–1,095 city-days, test 1,646 city-days per decision time; no leakage, no holdout rows.
 - 2026-11-16 4d: aim1_walkforward.py --fit → aim1_predictions.parquet (29,628 rows) + aim1_params.parquet (54 fits, all converged); exactly 1 winner per city-day. L28: b_nbs ~0.80, b_mav ~0.18, intercepts +1–2 °F drifting down; c1_xnd ~+0.21 every fold, c2 ~0.
 - 2026-11-16 4e: aim1_evaluate.py --primary; L28 dev log loss P_fixed 1.379, P_scaled 1.331, clim 2.526; PRIMARY Δ = −0.048 [−0.060, −0.036], share Δ<0 = 1.00 (549 dates); MAE 1.60 °F, 80% coverage 0.84 for both.
+- 2026-11-16 4f: --secondary; Δ P_scaled−P_fixed L36 −0.044 [−0.055, −0.034], L16 −0.048 [−0.061, −0.035]; post-hoc week-block CI at L28 [−0.059, −0.037] (79 weeks); σ driven by XND (c1 > 0 in 18/18 folds) and MIA, |NBS−MAV| ≈ 0 at L28; negative Δ in every city and year; weather model = P_scaled; figures/aim1_reliability_L28.png.
+- 2026-11-16 4g: lag+60 rerun (aim1_*_lag60.parquet): MAV value changes on 461/1,646 L28 city-days, NBS 0; L28 LL P_fixed 1.379, P_scaled 1.330; Δ −0.049 [−0.061, −0.038]; selection unchanged (P_scaled).
+- 2026-11-16 4h: Phase 4 complete — Aim 1 primary favors P_scaled (exploratory, dev); figures/aim1_reliability_L28.png; docs/phase4_summary.md.

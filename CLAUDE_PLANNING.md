@@ -43,8 +43,8 @@ Cut for time (say so in the paper): RBF network, SVR, RVM; maker trading; combin
 | 1 | Nov 12 | new repo, source probe | done |
 | 2 | Nov 12–13 | catalog, CLI labels, MOS (NBS, GFS MAV), lags, hourly candles | done |
 | 3 | Nov 13–16 | pre-registration; features + market snapshot tables; no metrics | done |
-| 4 | Nov 16–18 | Aim 1 walk-forward on development dates | next |
-| 5 | Nov 19–21 | Aim 2 on development dates | |
+| 4 | Nov 16 | Aim 1 walk-forward on development dates | done |
+| 5 | Nov 19–21 | Aim 2 on development dates | next |
 | 6 | Nov 22–25 | Aim 3 minimal (may fetch 1-min candles around releases) | |
 | 7 | Nov 26–29 | Aim 4 backtest on development dates | |
 | 8 | Nov 30–Dec 1 | ONE run of all pre-registered tests on the holdout, then stop | |
@@ -71,16 +71,24 @@ with docs/phaseN_summary.md for the planning chat.
 - **Aim 2:** PRIMARY per-bracket Brier, model vs market on the same valid brackets; secondary ladder log
   loss on full ladders; BH q<0.10; development also reported by year.
 - **Fees:** ceil_to_cent(0.07·P·(1−P)) per contract; 2× sensitivity.
+- **Weather model (Phase 4):** P_scaled. σ scaled by forecast uncertainty (XND) beats fixed σ; NBS–MAV
+  disagreement adds ~nothing (c2 ≈ 0). Dev L28 log loss 1.331 vs 1.379 fixed.
 
 ## 5. Open decisions (settle before the phase that needs them)
-Phase 4 (Aim 1), from docs/phase3_summary.md:
-1. Fit Aim 1 at L36 too (needed for the Aim 2 comparison at L36)?
-2. Climatology on moving ladders: range and margin for the Laplace-smoothed integer distribution.
-3. Confirm no continuity adjustment beyond the ±0.5 °F in the bracket intervals.
-4. First training window (2024-05) has ~355 days, not 365: accept?
-5. NBS/MAV max windows differ from the CLI day: limitation only, or fix?
-6. Lag sensitivity: rerun only the primary comparison, or all Aim 1 metrics?
-7. Confirm the 2 dropped-label city-days are excluded from training and test.
+Phase 5 (Aim 2), from docs/phase4_summary.md:
+1. Development window: model probabilities exist only for 2024-05..2025-10. Restrict Aim 2 to those months
+   (the 3d by-year amendment's "2023 May–Dec" then disappears), or add out-of-sample predictions for
+   2023-05..2024-04 (no prior training data)?
+2. Model ladder for log loss: clipping makes model probabilities sum to 1.00–1.02. Renormalize when compared
+   with normalized market prices on full ladders, or use as is?
+3. Settlement mismatch: Aim 2 scores on Kalshi result, but the model was trained on CLI labels; one dev test
+   date has a different winning bracket (MIA 2024-11-27). Score on result as registered?
+4. BH family: exact list of Aim 2 tests (3 decision times × primary Brier only, or also secondary log loss and
+   price-bin reliability?).
+5. Price-bin reliability: bin by the market's raw price (valid brackets), with the model's probability in the
+   same bins?
+6. "Market overtakes the model near close" now has only L36 → L28 → L16: a trend test across the three, or
+   descriptive?
 Later:
 - Phase 6: 1-min candles around releases or hourly only; Aim 3 event time = cycle + median lag
   (MAV 4:11, NBS 1:08); window starts before the event.
