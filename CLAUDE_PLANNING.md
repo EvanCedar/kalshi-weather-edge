@@ -93,6 +93,11 @@ Later:
 - Phase 6: 1-min candles around releases or hourly only; Aim 3 event time = cycle + median lag
   (MAV 4:11, NBS 1:08); window starts before the event.
 - Phase 7: decision time(s) for trading; position limits; how to report the number of strategies tried.
+  Buying NO costs 1 − yes_bid, not 1 − mid; NO trades need yes_bid > 0 (one-sided cheap quotes cannot be
+  shorted). The Phase 3 line 'tradeable = ask < 1; bid irrelevant' holds for YES only; fix this in the Phase 7
+  pre-registration. Aim 2 (5e) suggests the registered model rule will mostly buy overpriced longshot YES; decide
+  in Phase 7 whether to pre-register an extra strategy (e.g. recalibrated model) as an additional arm, NOT a
+  replacement.
 - Phase 8: exact list of confirmatory tests and the multiple-testing family.
 
 ## 6. Paper map (where each part comes from)
