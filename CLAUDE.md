@@ -251,3 +251,5 @@ Made before any forecast-vs-label metric; answers the Phase 3 open questions. Ho
 - 2026-11-16 3d: amendment — full ladder = every bracket valid (all_valid/norm_price; 3a full_ladder/norm_mid not used); Aim 2 dev results also reported by year.
 - 2026-11-16 4a: Phase 4 (Aim 1) amendment committed before any fit on real labels (L36 fit, climatology, scoring, folds, bootstrap, lag60 rerun).
 - 2026-11-16 4b: aim1_models.py + test_aim1_models.py; 8/8 checks on simulated data (recovery within 0.05 at n=50k); all 2,712 dev L28 ladders contiguous (no gaps).
+- 2026-11-16 4c: aim1_walkforward.py --folds; 18 folds, train 1,068 (fold 1, 356 days) / 1,094–1,095 city-days, test 1,646 city-days per decision time; no leakage, no holdout rows.
+- 2026-11-16 4d: aim1_walkforward.py --fit → aim1_predictions.parquet (29,628 rows) + aim1_params.parquet (54 fits, all converged); exactly 1 winner per city-day. L28: b_nbs ~0.80, b_mav ~0.18, intercepts +1–2 °F drifting down; c1_xnd ~+0.21 every fold, c2 ~0.
