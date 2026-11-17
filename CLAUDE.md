@@ -166,6 +166,54 @@ Made before any forecast-vs-label metric; answers the Phase 3 open questions. Ho
 - Lag sensitivity: rerun the full L28 metrics table (all models) on features_lag60.parquet.
 - Forecast window vs CLI day mismatch (NBS 12Z–06Z, MAV unverified): documented limitation, no fix.
 
+## Phase 5 pre-registration (Aim 2; AMENDMENT 2026-11-16, committed before any model-vs-market or market-vs-outcome metric)
+Seen before this amendment: Aim 1 forecast-vs-label results on development (Phase 4) and market-side coverage
+(Phase 3). No model-vs-market or market-vs-outcome metric has been computed on any date. Holdout not touched.
+1. Window: target dates 2024-05-01..2025-10-31 (the Aim 1 walk-forward test months; model probabilities exist only
+   there). By-year reporting becomes 2024 (May–Dec) and 2025 (Jan–Oct); this replaces "2023 May–Dec / 2024 / 2025
+   Jan–Oct" in the 3d by-year amendment for Aim 2. Development brackets from 2023-05-11..2024-04-30 are not scored;
+   their count is reported.
+2. Model = P_scaled from `aim1_predictions.parquet` (primary lags), probabilities as stored (already clipped to
+   [0.005, 0.995]). City-days with no model prediction (no label) are excluded and counted.
+3. Outcome y = Kalshi `result` (yes = 1). Event-days where the `result` winner differs from the CLI-implied winning
+   bracket are kept and listed (expected: MIA 2024-11-27).
+4. Unit = one bracket at one decision time (L36, L28, L16). Model and market are scored on the same brackets:
+   `valid` == True at that decision time AND a model probability exists.
+5. PRIMARY (one test per decision time): per-bracket Brier = mean over brackets of (p − y)². Model p as stored;
+   market p = `price` raw (no normalization, no clipping). Δ_B = Brier_model − Brier_market (negative = model more
+   accurate).
+6. SECONDARY (one test per decision time): ladder log loss on full ladders (`all_valid` == True and a model
+   probability for every bracket of the event). Market p = `norm_price`; model p = p / sum of p over the event's
+   brackets; then clip both to [0.005, 0.995]. LL = mean over events of −log p(bracket with result = yes).
+   Δ_LL = LL_model − LL_market.
+7. Inference: paired date-block bootstrap. Resample target dates with replacement (all cities and brackets of a date
+   together); B = 2000; seed 5424, reset for each test. Δ* = mean over all brackets (Brier) or events (LL) in the
+   resample. Report the point estimate (full sample), 95% percentile CI, share Δ* < 0, and two-sided
+   p = min(1, 2·min((1 + #{Δ* <= 0})/(B + 1), (1 + #{Δ* >= 0})/(B + 1))).
+8. Multiple testing: ONE Benjamini–Hochberg family of 6 tests: Δ_B at L36/L28/L16 and Δ_LL at L36/L28/L16. Monotone
+   BH q-values; "model and market differ in accuracy" iff q < 0.10, with direction from the sign of Δ. Everything
+   below is descriptive (CIs allowed, not in the BH family, labeled descriptive).
+9. Descriptive, price bins (per decision time, same brackets as item 5): bins by market `price` [0, 0.10),
+   [0.10, 0.30), [0.30, 0.70), [0.70, 0.90), [0.90, 1.00]. Per bin: n brackets, n dates, mean price, mean model p,
+   observed frequency of y, favorite–longshot gap (observed − mean price) with 95% date-block CI, Brier of each,
+   Δ_B with 95% CI.
+10. Descriptive, reliability diagrams: each forecaster binned by its OWN probability, Aim 1 bins
+    [0, .05, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1]; mean predicted vs observed with counts; bins with < 30 brackets
+    flagged; `figures/aim2_reliability_{L36,L28,L16}.png`.
+11. Descriptive, lead time ("market overtakes the model near close"): Δ_B at L36 → L28 → L16 on (a) each decision
+    time's own brackets (item 5) and (b) common brackets, i.e. brackets valid at all three decision times with a
+    model probability at all three. No trend test (three points).
+12. Descriptive, by city and by year (2024 May–Dec, 2025 Jan–Oct): Δ_B and Δ_LL with 95% CIs, with bracket/event
+    counts.
+13. Descriptive, disagreement: per decision time, bin brackets by d = p_model − price: (−∞, −0.10], (−0.10, −0.03],
+    (−0.03, 0.03), [0.03, 0.10), [0.10, ∞). Per bin: n, mean model p, mean price, observed frequency, Brier of each.
+    Not used to tune Aim 4 (Aim 4's rule is fixed: buy only if model probability > ask + fee).
+14. Lag sensitivity: recompute item 5 (Δ_B with CI) at all three decision times from
+    `aim1_predictions_lag60.parquet` (same bracket rule); descriptive.
+15. Not run: the proposal's PIT uniformity test (6-bracket ladders; reliability diagrams cover calibration). Stated
+    in the paper.
+16. Holdout: no snapshot or prediction row with target_date >= 2025-11-01 is loaded (asserted in code).
+
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
   (a) an event exists on >= 95% of dates; (b) every event's rules_primary names the CLI station
