@@ -5,7 +5,7 @@ coding chats (Claude Code in the repo). It plays the role the proposal plays: wh
 in what order, and why. It is NOT the record of what was done (that is CLAUDE.md) and NOT the full text
 of pre-registered rules (also CLAUDE.md, which is authoritative if the two ever disagree).
 
-Last updated: 2026-11-16 (after Phase 3). Master copy: repo root `kalshi-weather-edge/CLAUDE_PLANNING.md`.
+Last updated: 2026-11-16 (after Phase 5). Master copy: repo root `kalshi-weather-edge/CLAUDE_PLANNING.md`.
 
 ## How to use and edit this file
 - Read it at the start of every chat. Planning chats: it is in the Project knowledge. Coding chats:
@@ -44,8 +44,8 @@ Cut for time (say so in the paper): RBF network, SVR, RVM; maker trading; combin
 | 2 | Nov 12–13 | catalog, CLI labels, MOS (NBS, GFS MAV), lags, hourly candles | done |
 | 3 | Nov 13–16 | pre-registration; features + market snapshot tables; no metrics | done |
 | 4 | Nov 16 | Aim 1 walk-forward on development dates | done |
-| 5 | Nov 19–21 | Aim 2 on development dates | next |
-| 6 | Nov 22–25 | Aim 3 minimal (may fetch 1-min candles around releases) | |
+| 5 | Nov 16 | Aim 2 on development dates | done |
+| 6 | Nov 22–25 | Aim 3 minimal (may fetch 1-min candles around releases) | next |
 | 7 | Nov 26–29 | Aim 4 backtest on development dates | |
 | 8 | Nov 30–Dec 1 | ONE run of all pre-registered tests on the holdout, then stop | |
 | Paper | Dec 2–8 | write and submit | |
@@ -73,32 +73,32 @@ with docs/phaseN_summary.md for the planning chat.
 - **Fees:** ceil_to_cent(0.07·P·(1−P)) per contract; 2× sensitivity.
 - **Weather model (Phase 4):** P_scaled. σ scaled by forecast uncertainty (XND) beats fixed σ; NBS–MAV
   disagreement adds ~nothing (c2 ≈ 0). Dev L28 log loss 1.331 vs 1.379 fixed.
+- **Aim 2 (Phase 5):** the market is more accurate at every decision time (no crossover); "overtakes near close"
+  is not supported as worded (L28 Δ_B +0.0076 [+0.0052, +0.0099]). The forecast still adds information beyond the
+  price (encompassing b_w ≈ 0.35 at L28); the model is calibrated but flatter than the market; MIA model ≈ market.
+  Cheap-bracket overpricing ≈ half the spread (post-hoc).
 
 ## 5. Open decisions (settle before the phase that needs them)
-Phase 5 (Aim 2), from docs/phase4_summary.md:
-1. Development window: model probabilities exist only for 2024-05..2025-10. Restrict Aim 2 to those months
-   (the 3d by-year amendment's "2023 May–Dec" then disappears), or add out-of-sample predictions for
-   2023-05..2024-04 (no prior training data)?
-2. Model ladder for log loss: clipping makes model probabilities sum to 1.00–1.02. Renormalize when compared
-   with normalized market prices on full ladders, or use as is?
-3. Settlement mismatch: Aim 2 scores on Kalshi result, but the model was trained on CLI labels; one dev test
-   date has a different winning bracket (MIA 2024-11-27). Score on result as registered?
-4. BH family: exact list of Aim 2 tests (3 decision times × primary Brier only, or also secondary log loss and
-   price-bin reliability?).
-5. Price-bin reliability: bin by the market's raw price (valid brackets), with the model's probability in the
-   same bins?
-6. "Market overtakes the model near close" now has only L36 → L28 → L16: a trend test across the three, or
-   descriptive?
+Phase 6 (Aim 3), from docs/phase5_summary.md:
+1. Data: 1-min candles only in windows around releases (MAV ≈ cycle + 4:11, NBS ≈ cycle + 1:08), or hourly only?
+   Which runs/dates/markets; request budget (full 1-min fetch ≈ 22k requests).
+2. Event definition: release time = cycle + median lag; "news" = change in model μ or bracket p vs the previous
+   run; size threshold?
+3. Response measure and windows (e.g. mid move toward the new model p, −60..+180 min); stale 1-min quotes.
+4. Persistence vs logistic regression (proposal): target and features.
+5. Test whether prices move toward the forecast after a release (Phase 5: b_w > 0 at L36/L28)?
+6. Confirmatory holdout test for Aim 3 in Phase 8? If yes, fetch holdout 1-min windows (allowed), don't analyze.
 Later:
-- Phase 6: 1-min candles around releases or hourly only; Aim 3 event time = cycle + median lag
-  (MAV 4:11, NBS 1:08); window starts before the event.
 - Phase 7: decision time(s) for trading; position limits; how to report the number of strategies tried.
   Buying NO costs 1 − yes_bid, not 1 − mid; NO trades need yes_bid > 0 (one-sided cheap quotes cannot be
   shorted). The Phase 3 line 'tradeable = ask < 1; bid irrelevant' holds for YES only; fix this in the Phase 7
   pre-registration. Aim 2 (5e) suggests the registered model rule will mostly buy overpriced longshot YES; decide
   in Phase 7 whether to pre-register an extra strategy (e.g. recalibrated model) as an additional arm, NOT a
-  replacement.
-- Phase 8: exact list of confirmatory tests and the multiple-testing family.
+  replacement. Phase 5 also found: MIA model ≈ market (city not in the registered rule; any split descriptive);
+  NO side of the longshot pattern is closed at the bid (post-hoc).
+- Phase 8: exact list of confirmatory tests and the multiple-testing family. How holdout model probabilities are
+  produced: walk-forward refits into holdout test months 2025-11..2026-11 (trailing 365 days, same code,
+  aim1_walkforward.py holdout mode), then rebuild the Aim 2 table and run each pre-registered test once.
 
 ## 6. Paper map (where each part comes from)
 - Data: docs/phase2_summary.md. Methods/pre-registration: CLAUDE.md Key decisions + amendments.

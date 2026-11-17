@@ -300,6 +300,15 @@ Seen before this amendment: Aim 1 forecast-vs-label results on development (Phas
 - 5c: the price bins at ≥ 0.70 are nearly empty (≤ 69 brackets), because a 6-bracket ladder rarely has a ≥ 70¢ YES
   the day before. The favorite–longshot question is answered through cheap YES brackets, which are equivalent to
   expensive NO contracts because Brier is symmetric under p→1−p, y→1−y.
+- 5 Aim 2 (dev 2024-05..2025-10; model = P_scaled; exploratory): the market is more accurate at every decision time
+  (no crossover); "overtakes near close" is not supported as worded. Δ_B (model − market) L36 +0.0066
+  [+0.0044, +0.0088], L28 +0.0076 [+0.0052, +0.0099], L16 +0.0185 [+0.0152, +0.0218]; Δ_LL +0.094 / +0.115 / +0.277;
+  all 6 BH q = 0.001. Common brackets: +0.0096 / +0.0106 / +0.0186 (flat L36→L28, larger at L16). MIA model ≈ market
+  (Δ_B CIs include 0); CHI/NY market better. Cheap bin [0, 0.10): win rate ~60% of price-implied (45% at L16); model
+  even higher there (0.06–0.07); model calibrated in own bins but flatter than the market. Overround explains
+  ≤ 0.0003 of Δ_B. Encompassing: b_w +0.36 / +0.35 / +0.18 (CIs exclude 0) → forecast adds information beyond the
+  price (in-sample). Post-hoc (after 5e): two-sided cheap brackets win at the bid (obs − bid ≈ 0) → longshot
+  overpricing ≈ half-spread; no NO edge at the bid. Lag+60 unchanged.
 - Phase 3 to-do (from Phase 2): as-of forward-fill quotes; pre-register a liquidity/quote-validity filter
   (bid 0 / ask 1 = no quote) before any model-vs-market metric.
 
@@ -339,3 +348,4 @@ Seen before this amendment: Aim 1 forecast-vs-label results on development (Phas
 - 2026-11-16 5d: aim2_evaluate.py --tests → aim2_tests.csv; market more accurate in all 6 tests (BH q = 0.001 each): Δ_B L36 +0.0066 [+0.0044, +0.0088], L28 +0.0076 [+0.0052, +0.0099], L16 +0.0185 [+0.0152, +0.0218]; Δ_LL +0.094 / +0.115 / +0.277. Market leads at every decision time (no crossover); whether the gap widens toward close awaits common brackets (item 11b).
 - 2026-11-16 5e: --calibration (items 9–10); cheap bin [0,0.10): price 3.9/3.6/2.9¢ vs win 2.3/2.1/1.3% (FL gap −0.016/−0.015/−0.016, CI excl. 0 at L36/L28/L16; win rate about 60% of the price-implied rate at L36/L28, 45% at L16); model calibrated in own bins but less sharp (cheap bin mean p ~0.06–0.07, 30–70¢ bin ~0.32 vs price ~0.42); Δ_B > 0 in every populated bin; bins ≥ 0.70 n < 50; figures/aim2_reliability_{L36,L28,L16}.png.
 - 2026-11-16 5f: --descriptive (items 11–14, 17, 18 + post-hoc cheap-bin split); common brackets Δ_B +0.0096 / +0.0106 / +0.0186 (flat L36→L28, larger at L16); MIA model ≈ market (Δ_B CIs include 0); overround explains ≤ 0.0003 of Δ_B; encompassing b_w +0.36 / +0.35 / +0.18 (CIs exclude 0); post-hoc: two-sided cheap brackets win at the bid (obs − bid ≈ 0), so longshot overpricing ≈ half-spread; lag+60 unchanged.
+- 2026-11-16 5g: Phase 5 complete — market more accurate at every decision time (no crossover); forecast adds information (b_w > 0); docs/phase5_summary.md.
