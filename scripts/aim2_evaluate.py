@@ -139,12 +139,158 @@ def calibration(t):
         print(rel.to_string(float_format=lambda x: f"{x:.3f}"))
 
 
+def _ci(r, digits=4):
+    return f"{r['delta']:+.{digits}f} [{r['ci_lo']:+.{digits}f}, {r['ci_hi']:+.{digits}f}]"
+
+
+def brier_row(b, pm="p_model", pk="price"):
+    tm, tk = c.brier_terms(b[pm], b["y"]), c.brier_terms(b[pk], b["y"])
+    r = c.bootstrap_mean(b["target_date"], tm - tk)
+    return {"n": len(b), "n_dates": r["n_dates"], "brier_model": tm.mean(), "brier_market": tk.mean(),
+            "delta_B [95% CI]": _ci(r)}
+
+
+def ll_row(b):
+    if len(b) == 0:
+        return {"n_events": 0}
+    lm, lk = c.ladder_logloss_terms(b, "p_model_norm"), c.ladder_logloss_terms(b, "norm_price")
+    e = lm.merge(lk, on=["event_ticker", "target_date"], suffixes=("_m", "_k"))
+    r = c.bootstrap_mean(e["target_date"], e["loss_m"] - e["loss_k"])
+    return {"n_events": len(e), "LL_model": e["loss_m"].mean(), "LL_market": e["loss_k"].mean(),
+            "delta_LL [95% CI]": _ci(r, 3)}
+
+
+def fit_encompassing(X, y, w=None, start=None):
+    """Logistic MLE: y ~ a + b_m·logit(price) + b_w·logit(p_model). X columns: 1, logit(price), logit(p_model)."""
+    from scipy.optimize import minimize
+    w = np.ones(len(y)) if w is None else w
+
+    def nll(beta):
+        z = X @ beta
+        ll = w * (y * z - np.logaddexp(0, z))
+        grad = X.T @ (w * (y - 1 / (1 + np.exp(-z))))
+        return -ll.sum(), -grad
+
+    res = minimize(nll, np.zeros(3) if start is None else start, jac=True, method="BFGS")
+    return res.x, res.success
+
+
+def encompassing(b, label):
+    lg = lambda p: np.log(p / (1 - p))
+    X = np.column_stack([np.ones(len(b)), lg(np.clip(b["price"].to_numpy(float), *c.CLIP)),
+                         lg(np.clip(b["p_model"].to_numpy(float), *c.CLIP))])
+    y = b["y"].to_numpy(float)
+    est, ok = fit_encompassing(X, y)
+    dates, inv = np.unique(b["target_date"].to_numpy(), return_inverse=True)
+    idx = c.draw_dates(len(dates))  # B = 2000, seed 5424 (item 7 draws)
+    boot, n_fail = np.empty((len(idx), 3)), 0
+    for k in range(len(idx)):
+        mult = np.bincount(idx[k], minlength=len(dates))  # how often each date was drawn
+        bk, okk = fit_encompassing(X, y, w=mult[inv].astype(float), start=est)  # refit on the resampled dates
+        boot[k], n_fail = bk, n_fail + (not okk)
+    lo, hi = np.percentile(boot, [2.5, 97.5], axis=0)
+    row = {"set": label, "n": len(b), "n_dates": len(dates)}
+    for j, name in enumerate(["a", "b_m (market)", "b_w (model)"]):
+        row[name] = f"{est[j]:+.3f} [{lo[j]:+.3f}, {hi[j]:+.3f}]"
+    row["fit_ok"] = f"{ok}; boot fails {n_fail}"
+    return row
+
+
+def descriptive(t):
+    print("== Aim 2 DESCRIPTIVE (items 11–14, 17, 18; not in the BH family), development 2024-05..2025-10")
+    print("   delta = model − market (negative = model more accurate); CIs = date-block bootstrap, B = 2000, seed 5424")
+    fmt = lambda x: f"{x:.4f}"
+
+    print("\n-- item 11: lead time, Δ_B at L36 -> L28 -> L16 (no trend test)")
+    rows = []
+    for which in ["(a) own brackets", "(b) common brackets"]:
+        for dt in DTS:
+            b = t[(t["decision_time"] == dt) & t["scored"]]
+            if which.startswith("(b)"):
+                b = b[b["common"]]
+            rows.append({"set": which, "decision_time": dt, **brier_row(b)})
+    print(pd.DataFrame(rows).to_string(index=False, float_format=fmt))
+
+    print("\n-- item 12: by city and by year (2024 = May–Dec, 2025 = Jan–Oct); Δ_B on scored brackets, Δ_LL on full ladders")
+    rows = []
+    for dt in DTS:
+        b = t[t["decision_time"] == dt]
+        for col in ["city", "year"]:
+            for g, x in b.groupby(col):
+                rows.append({"decision_time": dt, "group": f"{col}={g}", **brier_row(x[x["scored"]]),
+                             **ll_row(x[x["full_ladder_aim2"]])})
+    print(pd.DataFrame(rows).to_string(index=False, float_format=fmt))
+
+    print("\n-- item 13: disagreement bins, d = p_model − price (scored brackets)")
+    for dt in DTS:
+        b = t[(t["decision_time"] == dt) & t["scored"]].copy()
+        b["dbin"] = pd.Categorical(c.disagreement_bin(b["p_model"] - b["price"]), categories=c.DIS_LABELS)
+        g = b.groupby("dbin", observed=False)
+        tab = pd.DataFrame({"n": g.size(), "mean_model": g["p_model"].mean(), "mean_price": g["price"].mean(),
+                            "obs_freq": g["y"].mean(),
+                            "brier_model": g.apply(lambda x: c.brier(x["p_model"], x["y"]) if len(x) else np.nan,
+                                                   include_groups=False),
+                            "brier_market": g.apply(lambda x: c.brier(x["price"], x["y"]) if len(x) else np.nan,
+                                                    include_groups=False)})
+        print(f"  {dt}:\n{tab.to_string(float_format=fmt)}")
+
+    print("\n-- item 14: lag sensitivity, Δ_B from aim1_predictions_lag60 (same bracket rule)")
+    t60 = load("_lag60")
+    rows = []
+    for dt in DTS:
+        rows.append({"decision_time": dt, "lags": "main", **brier_row(t[(t["decision_time"] == dt) & t["scored"]])})
+        rows.append({"decision_time": dt, "lags": "+60 min", **brier_row(t60[(t60["decision_time"] == dt) & t60["scored"]])})
+    print(pd.DataFrame(rows).to_string(index=False, float_format=fmt))
+
+    print("\n-- item 17: overround check on full-ladder brackets (item 6): Δ_B (a) raw price vs stored model p, "
+          "(b) norm_price vs p_model_norm")
+    rows = []
+    for dt in DTS:
+        b = t[(t["decision_time"] == dt) & t["full_ladder_aim2"]]
+        da = c.brier_terms(b["p_model"], b["y"]) - c.brier_terms(b["price"], b["y"])
+        db = c.brier_terms(b["p_model_norm"], b["y"]) - c.brier_terms(b["norm_price"], b["y"])
+        ra, rb, rd = (c.bootstrap_mean(b["target_date"], v) for v in (da, db, da - db))
+        rows.append({"decision_time": dt, "n": len(b), "n_dates": ra["n_dates"],
+                     "mean_ladder_sum_price": b.groupby("event_ticker")["price"].sum().mean(),
+                     "(a) raw dB [CI]": _ci(ra), "(b) normalized dB [CI]": _ci(rb), "(a)−(b) [CI]": _ci(rd)})
+    print(pd.DataFrame(rows).to_string(index=False, float_format=fmt))
+
+    print("\n-- item 18: encompassing, logistic y ~ a + b_m·logit(price) + b_w·logit(p_model) "
+          "(clip [0.005, 0.995]; bootstrap refits)")
+    rows = []
+    for dt in DTS:
+        b = t[(t["decision_time"] == dt) & t["scored"]]
+        rows.append({"decision_time": dt, **encompassing(b, "scored (item 4)")})
+        rows.append({"decision_time": dt, **encompassing(b[b["common"]], "common (item 11b)")})
+    print(pd.DataFrame(rows).to_string(index=False))
+
+    print("\n-- POST-HOC, added after 5e (not pre-registered): cheap price bin [0, 0.10) split by valid_type")
+    print("   NO buyer pays 1 − bid and wins when y = 0: expected NO profit before fees = bid − y, so obs − bid < 0 "
+          "means NO at the bid was underpriced")
+    rows = []
+    for dt in DTS:
+        b = t[(t["decision_time"] == dt) & t["scored"] & (t["price_bin"] == c.PRICE_LABELS[0])]
+        for vt, x in b.groupby("valid_type"):
+            gap = c.bootstrap_mean(x["target_date"], x["y"] - x["price"])
+            r = {"decision_time": dt, "valid_type": vt, "n": len(x), "n_dates": gap["n_dates"],
+                 "mean_price": x["price"].mean(), "mean_bid": x["bid"].mean() if vt == "two_sided" else np.nan,
+                 "mean_ask": x["ask"].mean(), "obs_freq": x["y"].mean(), "FL gap obs−price [CI]": _ci(gap)}
+            if vt == "two_sided":
+                r["obs−bid [CI]"] = _ci(c.bootstrap_mean(x["target_date"], x["y"] - x["bid"]))
+            rows.append(r)
+    print(pd.DataFrame(rows).to_string(index=False, float_format=fmt))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tests", action="store_true", help="5d: the 6 pre-registered tests")
     ap.add_argument("--calibration", action="store_true", help="5e: price bins + reliability (items 9–10)")
+    ap.add_argument("--descriptive", action="store_true",
+                    help="5f: lead time, city/year, disagreement, lag60, overround, encompassing, post-hoc cheap-bin split")
     a = ap.parse_args()
     t = load()
+    if a.descriptive:
+        descriptive(t)
     if a.tests:
         tests(t)
     if a.calibration:
