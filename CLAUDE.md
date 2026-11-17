@@ -250,3 +250,4 @@ Made before any forecast-vs-label metric; answers the Phase 3 open questions. Ho
 - 2026-11-16 3d: build_market_snapshots.py; amendment (drop L6/L2, add L36; one-sided cheap quotes valid; Aim 2 primary = per-bracket Brier; Aim 4 tradeable) made on market-side coverage only; features + snapshots rebuilt.
 - 2026-11-16 3d: amendment — full ladder = every bracket valid (all_valid/norm_price; 3a full_ladder/norm_mid not used); Aim 2 dev results also reported by year.
 - 2026-11-16 4a: Phase 4 (Aim 1) amendment committed before any fit on real labels (L36 fit, climatology, scoring, folds, bootstrap, lag60 rerun).
+- 2026-11-16 4b: aim1_models.py + test_aim1_models.py; 8/8 checks on simulated data (recovery within 0.05 at n=50k); all 2,712 dev L28 ladders contiguous (no gaps).
