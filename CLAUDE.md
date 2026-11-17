@@ -253,3 +253,4 @@ Made before any forecast-vs-label metric; answers the Phase 3 open questions. Ho
 - 2026-11-16 4b: aim1_models.py + test_aim1_models.py; 8/8 checks on simulated data (recovery within 0.05 at n=50k); all 2,712 dev L28 ladders contiguous (no gaps).
 - 2026-11-16 4c: aim1_walkforward.py --folds; 18 folds, train 1,068 (fold 1, 356 days) / 1,094–1,095 city-days, test 1,646 city-days per decision time; no leakage, no holdout rows.
 - 2026-11-16 4d: aim1_walkforward.py --fit → aim1_predictions.parquet (29,628 rows) + aim1_params.parquet (54 fits, all converged); exactly 1 winner per city-day. L28: b_nbs ~0.80, b_mav ~0.18, intercepts +1–2 °F drifting down; c1_xnd ~+0.21 every fold, c2 ~0.
+- 2026-11-16 4e: aim1_evaluate.py --primary; L28 dev log loss P_fixed 1.379, P_scaled 1.331, clim 2.526; PRIMARY Δ = −0.048 [−0.060, −0.036], share Δ<0 = 1.00 (549 dates); MAE 1.60 °F, 80% coverage 0.84 for both.
