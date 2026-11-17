@@ -218,6 +218,14 @@ Seen before this amendment: Aim 1 forecast-vs-label results on development (Phas
     each decision time, compute Δ_B twice: (a) market raw `price` vs model p as stored; (b) market `norm_price` vs
     model `p_model_norm`. Report both with 95% date-block CIs (item 7 bootstrap). The difference (a) − (b) shows how
     much of Δ_B comes from ladder sums > 1. Not in the BH family; reported in 5f.
+18. Descriptive, encompassing check (ADDED 2026-11-16 after 5d, which showed the market more accurate in all 6
+    tests; added because a worse average score does not show that the model has no information beyond the price; no
+    encompassing result had been computed). Per decision time, on scored brackets (item 4): logistic regression
+    y ~ a + b_m·logit(price) + b_w·logit(p_model), with price and p_model clipped to [0.005, 0.995], fit by maximum
+    likelihood (scipy.optimize.minimize; no new packages). Report a, b_m, b_w with 95% date-block bootstrap CIs
+    (B = 2000, seed 5424, refit in every resample). b_w > 0 with CI excluding 0 = the forecast carries information
+    the price lacks (in-sample, development, exploratory). Also report the same fit on common brackets (item 11b).
+    Not in the BH family. Reported in 5f.
 
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
@@ -328,3 +336,4 @@ Seen before this amendment: Aim 1 forecast-vs-label results on development (Phas
 - 2026-11-16 5b: aim2_core.py + test_aim2_core.py (884f0a9); 13/13 checks on hand/simulated data; bin inputs rounded to 9 decimals (float-edge fix); null rejection 0.13 at p<0.10 (200 sims, B=500).
 - 2026-11-16 5b-extra: --null-check (f318be0), 1,000 null sims × 500 dates, B=500: rejection 0.107 [0.089, 0.128] at p<0.10, 0.053 [0.041, 0.069] at p<0.05; p-values ~uniform → no change to the method.
 - 2026-11-16 5c: aim2_build.py (2242bc2) → aim2_table[_lag60].parquet, 29,646 rows; scored brackets L36 8,044 / L28 8,402 / L16 5,278; full ladders 845 / 920 / 412; common 4,214; result≠CLI winner: MIA 2024-11-27 (kept); price bins ≥ 0.70 nearly empty (≤ 69 brackets).
+- 2026-11-16 5d: aim2_evaluate.py --tests → aim2_tests.csv; market more accurate in all 6 tests (BH q = 0.001 each): Δ_B L36 +0.0066 [+0.0044, +0.0088], L28 +0.0076 [+0.0052, +0.0099], L16 +0.0185 [+0.0152, +0.0218]; Δ_LL +0.094 / +0.115 / +0.277. Market leads at every decision time (no crossover); whether the gap widens toward close awaits common brackets (item 11b).
