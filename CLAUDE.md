@@ -272,6 +272,15 @@ data fetched or used.
    - Test metrics: log loss, accuracy, macro one-vs-rest ROC AUC. Δ log loss (LR − base rate) with a 95% date-block
      CI. Descriptive, not in the BH family.
 10. Not run: the proposal's MLP and kernel SVM (cut for time).
+11. Missing mids (ADDED 2026-11-19 after 6a; only the pre-registration had been seen, no data fetched): (a) Tests
+    T1–T4 and all A_k / r_k tables use, at each horizon k, the bracket-events with a mid at both R − 5 and R + k; a
+    bracket-event missing at R + k is dropped from both Σ r_k and Σ |Δp| at that horizon only. (b) Descriptive: the
+    event-study curve is also reported on the fixed set of bracket-events with a mid at R − 60, R − 5 and every R + k
+    (k = 5..180). The placebo r_pre uses bracket-events with mids at R − 60 and R − 5, with its own n. 6e reports, per
+    horizon, the share of news brackets with a missing mid, split by d = +1 / −1 and by cycle.
+12. Lead mix in T4 (ADDED 2026-11-19, same basis): the 01Z release yields next-day events only (its same-day max
+    window has passed). Descriptive robustness: T4's difference recomputed on next-day events only, with a 95% CI; not
+    in the BH family.
 
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
