@@ -227,6 +227,52 @@ Seen before this amendment: Aim 1 forecast-vs-label results on development (Phas
     the price lacks (in-sample, development, exploratory). Also report the same fit on common brackets (item 11b).
     Not in the BH family. Reported in 5f.
 
+## Phase 6 pre-registration (Aim 3; AMENDMENT 2026-11-19, committed before any price-response metric)
+Seen before this amendment: Phase 5 Aim 2 results (development), Phase 3 hourly candle coverage. No price change has
+been measured relative to any forecast release. Aim 3 is exploratory on development only; no Phase 8 test; no holdout
+data fetched or used.
+1. Period: releases whose target event (item 3) has target_date in 2025-01-01..2025-10-31. 2024 is excluded (thin
+   markets).
+2. Releases: all four NBS cycles (01/07/13/19Z). Release time R = runtime + 1:08 (the median observed lag, measured
+   on Nov 2026 runs; the 2025 era (NBM v4.x) is unverified, and the placebo window in item 6 shows any pre-release
+   drift). MAV releases are not events. Missing NBS runs are skipped.
+3. Target events per release: every city event with target date T, where the release's local date <= T <= the
+   release's local date + 1, the run has a non-null txn for T (ftime 00Z after T), and the event's markets are open
+   at R + 120 min. Each event is labeled by lead: same-day (T = local date of R) or next-day.
+4. News: Δtxn = txn(this run, T) − txn(previous NBS run with non-null txn for T), in °F (record the gap in hours).
+   Bracket news Δp = p_new − p_old. Both are P_scaled bracket probabilities using the Aim 1 L28 coefficients from the
+   fold of T's month, with MAV fixed at the latest MAV run available at R under the conservative 5:45 lag. p_old uses
+   the previous NBS run's txn and xnd; p_new uses this run's. The fold is a fixed, already-fitted model, and it is not
+   refit. Δp is a direction/size signal, not a calibrated probability.
+5. Prices: 1-min candles, as-of forward fill (last candle with end <= t, never backward). mid(t) is defined only if
+   bid > 0 and ask < 1 at that candle; otherwise it is missing at t. A bracket-event enters the analysis only if
+   mid(R − 5 min) exists with quote age <= 6 h. Record spread, quote age at R − 5, and the number of 1-min candles in
+   [R − 60, R − 5] (activity).
+6. Response: news brackets are those with |Δp| >= 0.02, with direction d = sign(Δp). Signed response
+   r_k = d·(mid(R + k) − mid(R − 5)) for k = +5, +15, +30, +60, +120 and +180 min. Placebo
+   r_pre = d·(mid(R − 5) − mid(R − 60)). Absorption A_k = Σ r_k / Σ |Δp| (ratio of means) over a group. +180 includes
+   the MAV release at R + 123 min (every cycle) and is descriptive only.
+7. Tests (one BH family of 4, q < 0.10; date-block bootstrap over release UTC dates, B = 2000, seed 5424, two-sided p
+   as in Phase 5 item 7): (T1) A_15 ≠ 0, (T2) A_60 ≠ 0, (T3) A_120 ≠ 0, all releases pooled; (T4) A_60(overnight:
+   01Z, 07Z) − A_60(day: 13Z, 19Z) ≠ 0.
+8. Descriptive: A_k and mean r_k by horizon (event-study curve), by cycle, by |Δp| bin [0.02, 0.05), [0.05, 0.10),
+   >= 0.10, by lead (same-day/next-day), by city, and by agreement (sign(Δtxn) equal or not to
+   sign(MAV_latest − NBS_previous)); the placebo r_pre per group; mean half-spread at R − 5 and the fee
+   ceil_to_cent(0.07·mid·(1 − mid)) per group, next to mean |r_60|; the share of bracket-events with any quote change
+   in [R, R + 60].
+9. Prediction (proposal success test): the label is the direction of mid(R + 60) − mid(R − 5): up (>= +0.01), down
+   (<= −0.01), flat (otherwise), for all bracket-events from item 5 (including |Δp| < 0.02).
+   - Features: Δp, |Δtxn|, spread, mid at R − 5, hours from R to market close, overnight indicator,
+     log(1 + activity), |NBS_new − MAV_latest|.
+   - Train on target months 2025-01..2025-06; test on 2025-07..2025-10.
+   - Models: (a) persistence (always "flat", accuracy only); (b) base rate (training class frequencies);
+     (c) multinomial logistic regression with an L2 penalty. λ ∈ {0, 0.01, 0.1, 1, 10} is chosen by
+     leave-one-month-out CV log loss on the training months. Features are standardized on training only. Fit with
+     scipy.
+   - Test metrics: log loss, accuracy, macro one-vs-rest ROC AUC. Δ log loss (LR − base rate) with a 95% date-block
+     CI. Descriptive, not in the BH family.
+10. Not run: the proposal's MLP and kernel SVM (cut for time).
+
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
   (a) an event exists on >= 95% of dates; (b) every event's rules_primary names the CLI station
