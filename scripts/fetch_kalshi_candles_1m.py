@@ -134,7 +134,7 @@ def full(mk):
             got = got + (fetch(f, r.ticker, o, mid, "_h1") or []) + (fetch(f, r.ticker, mid + 1, c, "_h2") or [])
             rechecked += 1
         if got:
-            rows += got
+            rows.append(pd.DataFrame(got))  # one small frame per market (dict lists for ~4M rows would use GBs)
         else:
             empty.append(r.ticker)
     f.retry_failures()
@@ -142,7 +142,9 @@ def full(mk):
     f.summary()
     print(f"  elapsed {secs / 60:.1f} min; failures: {len(f.failures)}; markets with no candles: {len(empty)}; "
           f"markets re-fetched in halves (>= {RECHECK_ROWS} rows): {rechecked}")
-    df = pd.DataFrame(rows).drop_duplicates(["ticker", "end_period_ts"])
+    if empty:
+        print(f"  no-candle markets (first 10): {empty[:10]}")
+    df = pd.concat(rows, ignore_index=True).drop_duplicates(["ticker", "end_period_ts"])
     df["end_period_ts"] = pd.to_datetime(df["end_period_ts"], unit="s", utc=True)
     df = df.sort_values(["ticker", "end_period_ts"])
     df.to_parquet(CLEAN / "candles_1m.parquet", index=False)
