@@ -299,6 +299,82 @@ data fetched or used.
     (d) Limitations for the paper: in 2025 NBS ran only at 01/07/13/19Z (no 12Z), and no other release (e.g., MAV
     06Z, ~05:11 ET) is added as an event.
 
+## Phase 7 pre-registration (Aim 4 + Phase 8 plan; AMENDMENT 2026-11-20, committed before any backtest profit)
+Seen before this amendment: Phase 4–6 development results, including the Phase 5 post-hoc finding that
+two-sided cheap brackets win at about the bid. No trade profit and no walk-forward combined-model prediction or
+coefficient has been computed on any date; the in-sample, pooled combined fit of Phase 5 item 18 (b_w ≈ +0.35 at
+L28 on 2024-05..2025-10) has been seen, and its coefficients are not used in any rule below. Holdout not touched.
+Development Aim 4 results are exploratory (dress rehearsal); the confirmatory run is Phase 8.
+1. Decision times: L28 = PRIMARY; L16 = descriptive. Each decision time is a separate backtest. No L36.
+2. Universe (all arms): brackets in the Aim 2 scored set at that decision time, i.e. valid (two-sided,
+   or one-sided cheap) AND a model probability exists. Quotes = that snapshot's bid/ask (hourly as-of,
+   age <= 6 h, already required by valid).
+3. Trade costs. Prices in integer cents C. fee(C) = ceil(7·C·(100 − C)/10000) cents, computed in integer
+   arithmetic. 2× fee sensitivity: fee2(C) = ceil(14·C·(100 − C)/10000) cents, used both in the trading
+   rule and in profit.
+   - YES: cost = ask; requires ask < 1. Profit = y − ask − fee(ask).
+   - NO: cost = 1 − bid; requires bid > 0 (one-sided cheap brackets allow YES only).
+     Profit = (1 − y) − (1 − bid) − fee(1 − bid).
+   - y = Kalshi result (yes = 1). Positions are held to settlement.
+   This supersedes the Phase 3d line "Aim 4 tradeable = ask < 1 and age <= 6 h (trades pay the ask; bid
+   irrelevant)", which holds for YES only.
+4. Decision rule for a probability p (arms a and b): buy YES if p > ask + fee(ask); otherwise buy NO if
+   1 − p > (1 − bid) + fee(1 − bid); otherwise no trade. Strict inequalities. No safety margin. At most
+   one contract per bracket per arm per decision time. Several brackets of one event may be traded.
+   No other position limits.
+5. Arms:
+   (a) Model rule (the proposal's weather-only baseline): p = P_scaled p_model as stored.
+   (b) Combined arm (the main strategy): p_c = sigmoid(a + b_m·logit(price) + b_w·logit(p_model)),
+       price = Aim 2 `price` (mid, or ask/2 for one-sided), price and p_model clipped to [0.005, 0.995].
+       Coefficients per decision time, refit before each test month by unpenalized maximum likelihood
+       (scipy.optimize.minimize, BFGS, start a = 0, b_m = 1, b_w = 0) on the scored brackets whose
+       target dates lie in [max(2024-05-01, m − 365 days), m), where m = first day of the test month.
+       A month is traded only if that window spans >= 90 days. First test month = 2024-08.
+   (c) Favorite–longshot rule (proposal baseline): buy NO if YES ask <= 0.10 and bid > 0.
+   (d) No trade: profit 0. Reference only, no test.
+6. Windows: PRIMARY window = target dates 2024-08-01..2025-10-31 for all arms. Descriptive: arms (a) and
+   (c) also on 2024-05..2024-07 and on 2024-05..2025-10.
+7. PRIMARY metric per arm at L28 on the primary window: M = mean profit per trade = Σ profit / #trades
+   (dollars per contract). Inference: paired date-block bootstrap over target dates (all cities and
+   brackets of a date together), B = 2000, seed 5424 reset per test; M* recomputed as a ratio in each
+   resample. A resample with 0 trades has M* = 0. 95% percentile CI. Two-sided
+   p = min(1, 2·min((1 + #{M* <= 0})/(B + 1), (1 + #{M* >= 0})/(B + 1))). If an arm makes 0 trades in
+   the full sample, M = NA and p = 1.
+8. Multiple testing: ONE BH family of 3 tests, arms (a), (b), (c) at L28, 1× fee. An arm "has an edge"
+   iff q < 0.10 AND M > 0. On development this is exploratory.
+9. Descriptive (not in any family), per arm × decision time × fee level:
+   - n trades, n dates traded, YES/NO split, mean cost, win rate, total profit, M with 95% CI;
+   - max drawdown of cumulative daily profit (daily P&L summed over cities, ordered by date);
+   - by city, by year (2024 Aug–Dec, 2025 Jan–Oct), by cost bin [0, 0.10), [0.10, 0.30),
+     [0.30, 0.70), [0.70, 0.90), [0.90, 1];
+   - cost breakdown on the SAME trades (selected by the real rule): profit at the mid with no fee
+     (YES cost = price; NO cost = 1 − price), at the quote with no fee, and at the quote with the fee;
+   - combined coefficients (a, b_m, b_w) by test month;
+   - figure figures/aim4_cumulative_pnl_L28.png (cumulative profit by date, one line per arm, 1× fee).
+10. Descriptive dress rehearsal of the Phase 8 headline test, on development: Δ = Brier(p_c) −
+    Brier(price) at L28 on scored brackets in the primary window, with walk-forward p_c (item 5b),
+    95% date-block CI and p as in item 7. Also at L16.
+11. Strategies tried: report every configuration in one table: 3 arms × {L28, L16} × {1×, 2× fee}
+    = 12 configurations (plus the breakdown rows, labeled). Nothing is selected on results. Lag +60
+    is not run for Aim 4 (no effect in Phases 4–5).
+12. Phase 8 procedure (fixed now, before any holdout work):
+    - Holdout model probabilities: aim1_walkforward.py in a holdout mode, monthly test months
+      2025-11..2026-11, each refit on the trailing 365 days of labeled dates before the month (same
+      specification, same code). Then rebuild the Aim 2 table on the holdout under the same rules.
+    - Combined coefficients on the holdout: the SAME walk-forward as item 5b, continued: before each
+      holdout test month m, refit on scored brackets with target dates in [m − 365 days, m), which
+      includes earlier holdout months. No coefficients are frozen.
+    - Aim 4 on the holdout: same arms, rules, fees and metrics; primary window = all holdout target
+      dates (2025-11-01..2026-11-11); reported with and without Jul 5–Sep 4 2026.
+13. Phase 8 confirmatory list. Each family is corrected separately; no correction across families.
+    (i) Aim 1 primary: P_scaled vs P_fixed ladder log loss at L28 (1 test).
+    (ii) Aim 2 BH family: Δ_B and Δ_LL at L36/L28/L16 (6 tests, as in Phase 5).
+    (iii) Headline: combined model vs market, Δ = Brier(p_c) − Brier(price) at L28 on holdout scored
+         brackets, walk-forward p_c (item 12), paired date-block bootstrap as in item 7 (1 test).
+         "The forecast adds information beyond the price" iff Δ < 0 and p < 0.10. L36/L16 descriptive.
+    (iv) Aim 4 BH family: arms (a), (b), (c) at L28, 1× fee (3 tests, item 8).
+    Aim 3 has no holdout test. Each test is run once.
+
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
   (a) an event exists on >= 95% of dates; (b) every event's rules_primary names the CLI station
@@ -440,3 +516,4 @@ data fetched or used.
 - 2026-11-20 6f: aim3_evaluate.py --event-study; T1 A_15 +0.006 (q 0.39), T2 A_60 +0.024 [+0.010, +0.038] (q 0.005), T3 A_120 +0.038 (q 0.005), T4 01Z−19Z −0.020 (q 0.41), T5 07Z−19Z −0.041 (q 0.005, confounded with lead + night inactivity); placebo pre-release drift +0.033 [+0.015, +0.051] ≈ post-release → no release-specific response; mean |r60| 0.8–2.5¢ < half-spread + fee 3.7–5.9¢; 13Z (market open) A_60 +0.21; figures/aim3_event_study.png.
 - 2026-11-20 6g: --predict (item 9; 13Z + 291 unlabeled excluded); train 7,286 / test 5,149; flat share 0.586 train vs 0.494 test (busier Jul–Oct); CV λ = 0; test log loss LR 1.116 vs base rate 1.061 (Δ +0.055 [+0.016, +0.096]), accuracy 0.481 vs persistence 0.494, macro AUC 0.62; drivers = hours to close, overnight, activity (flat vs move); Δp up-vs-down log-odds +0.08 per SD.
 - 2026-11-20 6h: Phase 6 complete — no release-specific price response (placebo ≈ post-release drift); 07Z inactive; LR prediction fails under dataset shift; post-hoc earlier windows: drift in [R−120, R−60], none in [R−180, R−120] (aim3_posthoc_drift.py); docs/phase6_summary.md.
+- 2026-11-20 7a: Phase 7 (Aim 4 + Phase 8 plan) pre-registration committed before any backtest profit or walk-forward combined-model coefficient.
