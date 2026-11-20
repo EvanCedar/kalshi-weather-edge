@@ -490,6 +490,13 @@ holdout metric has been computed. No season breakdown of any result has been com
   activity grew. The proposal's Aim 3 hypothesis is not supported as stated. Post-hoc (after 6g): drift already in
   [R−120, R−60] (+0.023 [+0.004, +0.043]; ends at cycle + 0:08) → continuous tracking, not mis-timing; none in
   [R−180, R−120].
+- 7 Aim 4 (dev backtest 2024-08..2025-10; exploratory dress rehearsal, not a fresh test): no arm has an edge. L28 1×:
+  model M −0.0197 [−0.0322, −0.0063] and longshot −0.0093 [−0.0167, −0.0023] are significantly NEGATIVE (q 0.008;
+  "no edge" under item 8); combined +0.0083 [−0.0103, +0.0260] (q 0.39). Model arm +1.5¢/trade at the mid, lost to
+  half-spread 1.9¢ + fee 1.6¢; longshot ≈ 0 at the bid, fee makes it negative. Walk-forward combining improves Brier
+  over the price by only ~0.0002 out of sample (Δ −0.00017 [−0.00102, +0.00071]) vs b_w ≈ 0.35 in sample; b_w drifts
+  0.77 (3-month window) → ~0.3 (365 days). By city (descriptive): MIA model +0.018, combined +0.025 at L28 (CIs
+  include 0; negative at L16) → Phase 8 Miami family (item 14). Seasons: no CI excludes 0 at the all-city level.
 - Phase 3 to-do (from Phase 2): as-of forward-fill quotes; pre-register a liquidity/quote-validity filter
   (bid 0 / ask 1 = no quote) before any model-vs-market metric.
 
@@ -541,3 +548,6 @@ holdout metric has been computed. No season breakdown of any result has been com
 - 2026-11-20 6h: Phase 6 complete — no release-specific price response (placebo ≈ post-release drift); 07Z inactive; LR prediction fails under dataset shift; post-hoc earlier windows: drift in [R−120, R−60], none in [R−180, R−120] (aim3_posthoc_drift.py); docs/phase6_summary.md.
 - 2026-11-20 7a: Phase 7 (Aim 4 + Phase 8 plan) pre-registration committed before any backtest profit or walk-forward combined-model coefficient.
 - 2026-11-20 7b: aim4_core.py + test_aim4_core.py (264a842); 21/21 checks on hand/simulated data (fees, rule edges, never both sides, profits, walk-forward windows with first traded month 2024-08, logistic recovery within 0.05, null rejection 0.107 [0.077, 0.147], zero-trade M*=0, drawdown, sanity world M>0).
+- 2026-11-20 7c: aim4_backtest.py (6dbebbb); L28 1x primary: model M −0.0197 [−0.032, −0.006] (q 0.008, negative), combined +0.0083 [−0.010, +0.026] (q 0.39), longshot −0.0093 [−0.017, −0.002] (q 0.008, negative) → no edge; model at mid/no fee +0.015 lost to half-spread 1.9¢ + fee 1.6¢; combined positive only in MIA/2025; b_w walk-forward 0.77 → 0.29; headline rehearsal Δ Brier −0.0002 [−0.0010, +0.0007] (p 0.68); figures/aim4_cumulative_pnl_L28.png.
+- 2026-11-20 7d: amendment — Phase 8 Miami family (model + combined, L28, BH of 2) and descriptive season breakdown, committed before any holdout metric.
+- 2026-11-20 7d: aim4_backtest.py --by-group (90e7def): by city (MIA model +0.018, combined +0.025 at L28, CIs incl. 0; MIA negative at L16) and item-15 season tables on development (no all-city CI excludes 0); docs/phase7_summary.md.

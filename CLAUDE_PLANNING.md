@@ -5,7 +5,7 @@ coding chats (Claude Code in the repo). It plays the role the proposal plays: wh
 in what order, and why. It is NOT the record of what was done (that is CLAUDE.md) and NOT the full text
 of pre-registered rules (also CLAUDE.md, which is authoritative if the two ever disagree).
 
-Last updated: 2026-11-20 (after Phase 6). Master copy: repo root `kalshi-weather-edge/CLAUDE_PLANNING.md`.
+Last updated: 2026-11-20 (after Phase 7). Master copy: repo root `kalshi-weather-edge/CLAUDE_PLANNING.md`.
 
 ## How to use and edit this file
 - Read it at the start of every chat. Planning chats: it is in the Project knowledge. Coding chats:
@@ -31,10 +31,9 @@ Proposal: docs/Weather_Market_Proposal_Cedar.pdf (aims unchanged).
    lead times; the market overtakes the model near close. Model vs market on the same brackets.
 3. **Information latency (minimal version).** How fast prices move after a scheduled forecast release.
    Event study + persistence vs logistic regression. LDA/MLP/SVM and feature selection only if time allows.
-4. **Backtest.** Buy only when model probability > ask + fee; one contract; hold to settlement.
-   Baselines: no trading; favorite-longshot rule (buy NO when YES <= 10¢).
+4. **Backtest.** Buy only when probability > ask + fee (YES) or 1 − p > (1 − bid) + fee (NO); one contract; hold to settlement. Arms: model rule (P_scaled), combined weather+market model (walk-forward logistic on price and forecast), favorite-longshot rule (buy NO when YES ask <= 10¢); baseline no trading.
 
-Cut for time (say so in the paper): RBF network, SVR, RVM; maker trading; combined weather+market model.
+Cut for time (say so in the paper): RBF network, SVR, RVM; maker trading.
 
 ## 3. Roadmap and status
 | Phase | Dates | Content | Status |
@@ -46,8 +45,8 @@ Cut for time (say so in the paper): RBF network, SVR, RVM; maker trading; combin
 | 4 | Nov 16 | Aim 1 walk-forward on development dates | done |
 | 5 | Nov 16 | Aim 2 on development dates | done |
 | 6 | Nov 19–20 | Aim 3 minimal (1-min candles around NBS releases, 2025) | done |
-| 7 | Nov 26–29 | Aim 4 backtest on development dates | next |
-| 8 | Nov 30–Dec 1 | ONE run of all pre-registered tests on the holdout, then stop | |
+| 7 | Nov 20 | Aim 4 backtest on development dates (dress rehearsal) | done |
+| 8 | Nov 30–Dec 1 | ONE run of all pre-registered tests on the holdout, then stop | next |
 | Paper | Dec 2–8 | write and submit | |
 
 Each phase: planning chat writes the prompt; anything tunable is pre-registered in CLAUDE.md and
@@ -80,28 +79,19 @@ with docs/phaseN_summary.md for the planning chat.
 - **Aim 3 (Phase 6):** prices drift toward forecast changes around NBS releases, but an equal drift precedes
   them (placebo): no release-specific response; the NBS text is not news to the market. 07Z inactive. No response
   exceeds half-spread + fee. Prediction LR does not beat the base rate (dataset shift). Hypothesis not supported.
+- **Aim 4 (Phase 7, dev dress rehearsal):** no arm has an edge; model and longshot significantly negative after
+  costs (model +1.5¢ at the mid, lost to half-spread + fee); combined +0.8¢ n.s.; out-of-sample combining improves
+  Brier by only ~0.0002. Phase 8: 5 families, 13 tests (items 12–16), incl. the Miami family.
 
 ## 5. Open decisions (settle before the phase that needs them)
-Phase 7 (Aim 4), from docs/phase6_summary.md:
-1. Decision time(s) for trading: L28 primary, plus L16 and/or L36?
-2. NO trades cost 1 − yes_bid and need yes_bid > 0 (one-sided cheap quotes cannot be shorted); fix the Phase 3
-   'tradeable = ask < 1; bid irrelevant' line, which holds for YES only. The NO side of the longshot pattern is
-   closed at the bid (Phase 5 post-hoc).
-3. Combined-model arm: pre-register the combined model (frozen dev coefficients, Phase 5 item 18) as an extra
-   arm, NOT a replacement? The registered model rule will mostly buy overpriced longshot YES (Phase 5).
-4. No latency arm: Aim 3 found no release-specific response (planning-chat recommendation).
-5. Position limits.
-6. Reporting the number of strategies tried. (MIA model ≈ market; city is not in the rule, any split descriptive.)
-Later:
-- Phase 8: confirmatory test list: Aim 1 primary, the Aim 2 BH family (6), the combined-model test if adopted,
-  the Aim 4 backtest (no Aim 3 test). Exact multiple-testing family. How holdout model probabilities are
-  produced: walk-forward refits into holdout test months 2025-11..2026-11 (trailing 365 days, same code,
-  aim1_walkforward.py holdout mode), then rebuild the Aim 2 table and run each pre-registered test once.
-  Candidate headline confirmatory test (decide and pre-register in Phase 7, before any holdout work): combined
-  model logit p = a + b_m·logit(price) + b_w·logit(p_model) with coefficients fit on development
-  (2024-05..2025-10, per decision time) and FROZEN; on the holdout compare its per-bracket Brier with the
-  market's (paired date-block bootstrap). Motivated by Phase 5 item 18 (b_w ≈ 0.35 in-sample). Also the
-  candidate extra Aim 4 arm.
+Phase 8 (holdout): the test list and procedures are FIXED by the Phase 7 pre-registration items 12–16
+(5 families, 13 tests; season breakdown descriptive). Execution questions only, from docs/phase7_summary.md:
+1. Holdout data completeness through 2026-11-11 (candles, MOS, CLI, results): counts-only check; anything to refetch?
+2. Holdout modes for aim1_walkforward.py, aim2_build.py, aim4_backtest.py (separate *_holdout outputs; code +
+   simulated checks committed before the run).
+3. Order of runs; one script runs all 13 tests once.
+4. Scope of the Jul 5–Sep 4 2026 "with and without" reporting (every family or Aim 4 only).
+5. Output locations (phase8_results.csv, docs/phase8_summary.md).
 
 ## 6. Paper map (where each part comes from)
 - Data: docs/phase2_summary.md. Methods/pre-registration: CLAUDE.md Key decisions + amendments.
