@@ -281,6 +281,23 @@ data fetched or used.
 12. Lead mix in T4 (ADDED 2026-11-19, same basis): the 01Z release yields next-day events only (its same-day max
     window has passed). Descriptive robustness: T4's difference recomputed on next-day events only, with a 95% CI; not
     in the BH family.
+13. Amendment (ADDED 2026-11-20 after 6e, which printed counts and market open times only; no r_k, A_k, price change
+    or test-month label had been computed):
+    (a) 13Z excluded from tests: next-day markets open at 10:00 ET (14:00Z EDT / 15:00Z EST), and the 13Z release
+    R = 14:08Z falls 8 min after the open (EDT) or before it (EST). Its baseline is an opening book and its response is
+    mixed with opening price discovery. The 13Z run also carries no same-day max (its window has started), so it
+    cannot be used for same-day markets either. 13Z is excluded from T1–T5 and from item 9. It is reported
+    descriptively (EDT rows only), flagged 'release at market open'.
+    (b) Tests: one BH family of 5, q < 0.10, same bootstrap: T1 A_15 ≠ 0, T2 A_60 ≠ 0, T3 A_120 ≠ 0 (pooled 01Z, 07Z,
+    19Z); T4 A_60(01Z) − A_60(19Z) ≠ 0 (both next-day; evening vs afternoon); T5 A_60(07Z) − A_60(19Z) ≠ 0 (night vs
+    afternoon; confounded with lead because 07Z is same-day only, which is stated with the result). This replaces the
+    original T4. The original grouping (01Z + 07Z vs 19Z) is descriptive. Item 12 is superseded by T4. In 6e, lead was
+    found to be fixed by cycle (07Z same-day only; 01Z/19Z next-day only), so 'by lead' tables equal 'by cycle' and
+    are not repeated.
+    (c) Item 9: bracket-events with no mid at R + 60 have no label and are dropped from training and test; report the
+    dropped counts by cycle and by train/test.
+    (d) Limitations for the paper: in 2025 NBS ran only at 01/07/13/19Z (no 12Z), and no other release (e.g., MAV
+    06Z, ~05:11 ET) is added as an event.
 
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
@@ -409,3 +426,4 @@ data fetched or used.
 - 2026-11-19 6c: full 1-min fetch 5,586 req in 25 min, 0 failed (rerun = 0 network) → candles_1m.parquet 4,288,979 rows, 5,472/5,472 markets; rows/market median 754 (p5 22, p95 1,700); 63 markets ≥ 2,000 rows re-fetched in halves, 0 rows added; activity lowest 03–07 ET; 07Z window has ~45% of the active market-days of 13Z/19Z; qa_candles_1m.py.
 - 2026-11-20 6d: aim3_core.py + test_aim3_core.py (4ab5aea); 19/19 checks on synthetic/simulated data (step response, as-of never forward, one-sided → NaN mid, previous-run gap, MAV as-of, P_scaled from a fold, MLR recovery within 0.05 at n = 20k, ratio-bootstrap coverage 0.955).
 - 2026-11-20 6d note: Δp uses clipped P_scaled probabilities per item 4 (effect ≤ 0.005 per bracket).
+- 2026-11-20 6e: aim3_build.py (d5f2b32) → aim3_events.parquet 21,816 release×bracket rows (3,636 releases); entered 14,363 (65.8%); news 6,211 (|Δp| bins 2,207/2,616/1,388); clip removes 18 news brackets; Δtxn = 0 on 58%; 07Z = same-day only, other cycles next-day only; 13Z released 8 min after market open (14:00Z) → R−60 mid missing 100%, entered 30%; 174 training rows without a label (no mid at R+60).
