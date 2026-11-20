@@ -375,6 +375,29 @@ Development Aim 4 results are exploratory (dress rehearsal); the confirmatory ru
     (iv) Aim 4 BH family: arms (a), (b), (c) at L28, 1× fee (3 tests, item 8).
     Aim 3 has no holdout test. Each test is run once.
 
+## AMENDMENT 2026-11-20 (Phase 7d; Phase 8 additions, committed before any holdout metric)
+Seen before this amendment: all Phase 7 development results printed in 7c, including by-city point
+estimates at L28, 1× fee (model arm: CHI −0.035, MIA +0.018, NY −0.033; combined arm: CHI +0.001,
+MIA +0.025, NY −0.009; no by-city CIs had been computed), and Phase 5 item 12 (MIA model ≈ market).
+Miami was chosen because it looked best on development; the holdout test is how that is checked. No
+holdout metric has been computed. No season breakdown of any result has been computed.
+14. Phase 8 Miami family (hypothesis generated on development): arms (a) model and (b) combined, L28,
+    1× fee, city = MIA only, on the holdout primary window (item 12). Same metric and inference as item 7,
+    with date blocks over MIA target dates. ONE BH family of 2, q < 0.10; an arm "has an edge in Miami"
+    iff q < 0.10 AND M > 0. Separate from the item-8 family; no correction across families. A smaller
+    effect than on development is expected, because Miami was selected as the best of three cities.
+15. Phase 8 season breakdown (descriptive and exploratory only; no tests, no BH, no claims). Seasons by
+    target date: DJF, MAM, JJA, SON. On the holdout, report by season and by city × season:
+    (a) arms (a), (b), (c) at L28, 1× fee: n trades, n dates, M with 95% date-block CI (item 7 bootstrap);
+    (b) the headline Δ (item 13 iii) with 95% CI;
+    (c) market activity on scored brackets: mean and median spread on two-sided quotes, share
+        one-sided, median cumulative volume.
+    Holdout SON covers Nov 2025 and Sep 1–Nov 11 2026. JJA contains the pilot-overlap dates
+    (Jul 5–Sep 4 2026), so JJA is also reported without them. Any positive season or city × season
+    cell is hypothesis-generating (future work), not evidence of an edge.
+16. Item 13 is extended: (v) the Miami family (item 14, 2 tests). The Phase 8 confirmatory list is now
+    5 families, 13 tests: Aim 1 (1), Aim 2 (6), headline (1), Aim 4 (3), Miami (2). Each test is run once.
+
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
   (a) an event exists on >= 95% of dates; (b) every event's rules_primary names the CLI station
