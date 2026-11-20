@@ -381,6 +381,16 @@ data fetched or used.
   ≤ 0.0003 of Δ_B. Encompassing: b_w +0.36 / +0.35 / +0.18 (CIs exclude 0) → forecast adds information beyond the
   price (in-sample). Post-hoc (after 5e): two-sided cheap brackets win at the bid (obs − bid ≈ 0) → longshot
   overpricing ≈ half-spread; no NO edge at the bid. Lag+60 unchanged.
+- 6 Aim 3 (dev releases 2025-01..10, 1-min candles; exploratory, no Phase 8 test): prices drift toward the forecast
+  change around releases (T2 A_60 +0.024 [+0.010, +0.038], T3 A_120 +0.038 [+0.014, +0.063]; T1 A_15 n.s.), but an
+  equal drift precedes the release (placebo +0.033 [+0.015, +0.051]), so no release-specific response is detected;
+  the NBS text release is not news to the market. 07Z: prices do not move (27% requote within an hour; T5 −0.041
+  reflects inactivity, confounded with lead); T4 01Z vs 19Z n.s. Mean |r60| 0.8–2.5¢ < half-spread + fee 3.7–5.9¢.
+  13Z excluded (release 8 min after market open). Prediction (item 9): LR does not beat the base rate (Δ log loss
+  +0.055 [+0.016, +0.096]); AUC 0.62 from timing and activity, not news; dataset shift (flat 59% → 49%) as 2025
+  activity grew. The proposal's Aim 3 hypothesis is not supported as stated. Post-hoc (after 6g): drift already in
+  [R−120, R−60] (+0.023 [+0.004, +0.043]; ends at cycle + 0:08) → continuous tracking, not mis-timing; none in
+  [R−180, R−120].
 - Phase 3 to-do (from Phase 2): as-of forward-fill quotes; pre-register a liquidity/quote-validity filter
   (bid 0 / ask 1 = no quote) before any model-vs-market metric.
 
@@ -429,3 +439,4 @@ data fetched or used.
 - 2026-11-20 6e: aim3_build.py (d5f2b32) → aim3_events.parquet 21,816 release×bracket rows (3,636 releases); entered 14,363 (65.8%); news 6,211 (|Δp| bins 2,207/2,616/1,388); clip removes 18 news brackets; Δtxn = 0 on 58%; 07Z = same-day only, other cycles next-day only; 13Z released 8 min after market open (14:00Z) → R−60 mid missing 100%, entered 30%; 174 training rows without a label (no mid at R+60).
 - 2026-11-20 6f: aim3_evaluate.py --event-study; T1 A_15 +0.006 (q 0.39), T2 A_60 +0.024 [+0.010, +0.038] (q 0.005), T3 A_120 +0.038 (q 0.005), T4 01Z−19Z −0.020 (q 0.41), T5 07Z−19Z −0.041 (q 0.005, confounded with lead + night inactivity); placebo pre-release drift +0.033 [+0.015, +0.051] ≈ post-release → no release-specific response; mean |r60| 0.8–2.5¢ < half-spread + fee 3.7–5.9¢; 13Z (market open) A_60 +0.21; figures/aim3_event_study.png.
 - 2026-11-20 6g: --predict (item 9; 13Z + 291 unlabeled excluded); train 7,286 / test 5,149; flat share 0.586 train vs 0.494 test (busier Jul–Oct); CV λ = 0; test log loss LR 1.116 vs base rate 1.061 (Δ +0.055 [+0.016, +0.096]), accuracy 0.481 vs persistence 0.494, macro AUC 0.62; drivers = hours to close, overnight, activity (flat vs move); Δp up-vs-down log-odds +0.08 per SD.
+- 2026-11-20 6h: Phase 6 complete — no release-specific price response (placebo ≈ post-release drift); 07Z inactive; LR prediction fails under dataset shift; post-hoc earlier windows: drift in [R−120, R−60], none in [R−180, R−120] (aim3_posthoc_drift.py); docs/phase6_summary.md.
