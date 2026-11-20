@@ -162,10 +162,81 @@ def figure(t, z13):
     return out
 
 
+FEATURES = ["dp", "abs_d_txn", "spread_pre5", "mid_pre5", "hours_to_close", "overnight", "log1p_activity",
+            "abs_nbs_mav"]
+LAMS = [0, 0.01, 0.1, 1, 10]
+
+
+def predict():
+    """Item 9 (+ item 13a/c): direction of mid(R+60) − mid(R−5); 13Z and unlabeled rows excluded."""
+    e = pd.read_parquet(CLEAN / "aim3_events.parquet")
+    assert e["target_date"].max() <= T_END
+    e = e[e["entered"]].copy()
+    print("== item 9: bracket-events entered (all |Δp|), excluding 13Z; label = sign of mid(R+60) − mid(R−5) at ±0.01")
+    nolab = e[e["label"].isna()]
+    print("  dropped, no mid at R+60 (no label), by cycle x split:")
+    print(pd.crosstab(nolab["cycle"], nolab["split9"], margins=True).to_string())
+    print(f"  13Z rows excluded: {int((e['cycle'] == '13Z').sum()):,}")
+    e = e[(e["cycle"] != "13Z") & e["label"].notna()].copy()
+    e["abs_d_txn"] = e["d_txn"].abs()
+    e["log1p_activity"] = np.log1p(e["activity"])
+    e["overnight"] = e["overnight"].astype(float)
+    e["y"] = e["label"].map({c: i for i, c in enumerate(a.CLASSES)}).astype(int)
+    e["month"] = e["target_date"].dt.month
+    tr, te = e[e["split9"] == "train"], e[e["split9"] == "test"]
+    sh = pd.DataFrame({"train (Jan–Jun)": tr["label"].value_counts(normalize=True),
+                       "test (Jul–Oct)": te["label"].value_counts(normalize=True)}).reindex(list(a.CLASSES))
+    print(f"\n  rows: train {len(tr):,} ({tr['release_date'].nunique()} release dates), test {len(te):,} "
+          f"({te['release_date'].nunique()} release dates)")
+    print("  class shares:\n" + sh.round(3).to_string())
+    print("  mean features, train vs test:")
+    print(pd.DataFrame({"train": tr[FEATURES].mean(), "test": te[FEATURES].mean()}).round(3).T.to_string())
+
+    Xtr, ytr, Xte, yte = tr[FEATURES].to_numpy(float), tr["y"].to_numpy(), te[FEATURES].to_numpy(float), te["y"].to_numpy()
+    cv = a.lomo_cv(Xtr, ytr, tr["month"].to_numpy(), LAMS)
+    lam = float(cv.loc[cv["cv_logloss"].idxmin(), "lambda"])
+    print("\n== leave-one-month-out CV on training months (log loss)")
+    print(cv.to_string(index=False, float_format=lambda x: f"{x:.4f}"))
+    print(f"  chosen λ = {lam}")
+    mu, sd = a.standardize_fit(Xtr)
+    W, ok = a.fit_mlr((Xtr - mu) / sd, ytr, lam)
+    P_lr = a.predict_mlr(W, (Xte - mu) / sd)
+    base = np.bincount(ytr, minlength=3) / len(ytr)
+    P_b = np.tile(base, (len(yte), 1))
+    flat = a.CLASSES.index("flat")
+    res = pd.DataFrame([
+        {"model": "persistence (always flat)", "log_loss": np.nan, "accuracy": float((yte == flat).mean()),
+         "macro_AUC": np.nan},
+        {"model": "base rate (train freq)", "log_loss": a.log_loss(P_b, yte), "accuracy": float((P_b.argmax(1) == yte).mean()),
+         "macro_AUC": a.macro_auc(P_b, yte)},
+        {"model": f"multinomial LR (λ={lam})", "log_loss": a.log_loss(P_lr, yte),
+         "accuracy": float((P_lr.argmax(1) == yte).mean()), "macro_AUC": a.macro_auc(P_lr, yte)}])
+    print(f"\n== test months 2025-07..10 (n = {len(yte):,}); fit converged: {ok}")
+    print(res.to_string(index=False, float_format=lambda x: f"{x:.4f}"))
+    ll_lr = -np.log(np.clip(P_lr[np.arange(len(yte)), yte], 1e-15, None))
+    ll_b = -np.log(P_b[np.arange(len(yte)), yte])
+    r = c2.bootstrap_mean(te["release_date"], ll_lr - ll_b)
+    print(f"  Δ log loss (LR − base rate) = {r['delta']:+.4f} [{r['ci_lo']:+.4f}, {r['ci_hi']:+.4f}] "
+          f"(date blocks, {r['n_dates']} dates; negative = LR better; descriptive)")
+    pred = pd.Series(P_lr.argmax(1)).map(dict(enumerate(a.CLASSES)))
+    print("  LR predicted class counts on test:", pred.value_counts().to_dict())
+
+    coef = pd.DataFrame(W[1:, :2], index=FEATURES, columns=["down vs up", "flat vs up"])
+    coef.loc["intercept"] = W[0, :2]
+    coef["|down|+|flat|"] = coef[["down vs up", "flat vs up"]].abs().sum(1)
+    print("\n== LR coefficients (standardized features; reference class = up)")
+    print(coef.sort_values("|down|+|flat|", ascending=False).round(3).to_string())
+    print("  implied log-odds up vs down per +1 SD = −(down vs up):",
+          {f: round(-coef.loc[f, "down vs up"], 3) for f in FEATURES})
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--event-study", action="store_true")
+    ap.add_argument("--predict", action="store_true", help="6g: item 9 prediction")
     args = ap.parse_args()
+    if args.predict:
+        return predict()
     e = load()
     if args.event_study:
         print(f"  news bracket-events entered: {len(e):,} (tests use 01Z/07Z/19Z: "
