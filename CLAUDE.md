@@ -406,3 +406,4 @@ data fetched or used.
 - 2026-11-16 5g: Phase 5 complete — market more accurate at every decision time (no crossover); forecast adds information (b_w > 0); docs/phase5_summary.md.
 - 2026-11-19 6a: Phase 6 (Aim 3) pre-registration committed (ce549a7) before any price-response metric; amendment 98c9fe6 (missing mids per horizon; T4 next-day robustness).
 - 2026-11-19 6b: fetch_kalshi_candles_1m.py (fc01dda); pilot 12 markets, 36 req, 0 failed; whole-life request == union of halves (≤ 1,639 rows); candles only in active minutes (0.4–72% of minutes); quietest 02–06 local; full fetch 5,472 markets ≈ 40–70 min, ~1.4 GB raw.
+- 2026-11-19 6c: full 1-min fetch 5,586 req in 25 min, 0 failed (rerun = 0 network) → candles_1m.parquet 4,288,979 rows, 5,472/5,472 markets; rows/market median 754 (p5 22, p95 1,700); 63 markets ≥ 2,000 rows re-fetched in halves, 0 rows added; activity lowest 03–07 ET; 07Z window has ~45% of the active market-days of 13Z/19Z; qa_candles_1m.py.
