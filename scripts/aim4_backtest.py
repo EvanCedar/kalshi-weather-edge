@@ -1,0 +1,267 @@
+"""Phase 7c: Aim 4 development backtest (exploratory dress rehearsal). Rules: CLAUDE.md "Phase 7 pre-registration".
+
+Run from the repo root, in order:
+    C:/Users/EMC61/weather-prediction/.venv/Scripts/python.exe scripts/aim4_backtest.py --build
+    C:/Users/EMC61/weather-prediction/.venv/Scripts/python.exe scripts/aim4_backtest.py --tests
+    C:/Users/EMC61/weather-prediction/.venv/Scripts/python.exe scripts/aim4_backtest.py --descriptive
+
+Input: data/clean/aim2_table.parquet (scored brackets; bid, ask, valid_type, price, p_model, y = Kalshi result).
+--build       -> data/clean/aim4_trades.parquet (bracket x decision time x arm x fee, no-trade rows included) and
+                 data/clean/aim4_combined_params.parquet (walk-forward coefficients per decision time x test month)
+--tests       -> data/clean/aim4_tests.csv (item 7–8: arms a/b/c at L28, 1x fee, primary window, BH family of 3)
+--descriptive -> items 9–11 tables + figures/aim4_cumulative_pnl_L28.png
+No row with target_date >= 2025-11-01 is loaded (asserted).
+"""
+import argparse
+import warnings
+
+import numpy as np
+import pandas as pd
+
+import aim2_core as c2
+import aim4_core as f
+from common import CLEAN
+
+warnings.filterwarnings("ignore", category=DeprecationWarning, message=".*generic.*unit.*")
+HOLDOUT = pd.Timestamp("2025-11-01")
+DTS = ["L28", "L16"]
+FEES = [1, 2]
+ARMS = {"a": "model", "b": "combined", "c": "longshot"}
+PRIMARY = (pd.Timestamp("2024-08-01"), pd.Timestamp("2025-10-31"))
+EARLY = (pd.Timestamp("2024-05-01"), pd.Timestamp("2024-07-31"))
+FULL = (pd.Timestamp("2024-05-01"), pd.Timestamp("2025-10-31"))
+TEST_MONTHS = pd.period_range("2024-05", "2025-10", freq="M")
+
+pd.set_option("display.width", 240)
+
+
+def load_universe():
+    t = pd.read_parquet(CLEAN / "aim2_table.parquet", filters=[("target_date", "<", HOLDOUT)],
+                        columns=["ticker", "event_ticker", "city", "target_date", "decision_time", "bid", "ask",
+                                 "valid_type", "price", "p_model", "scored", "y"])
+    assert t["target_date"].max() < HOLDOUT, "holdout row loaded"
+    u = t[t["scored"] & t["decision_time"].isin(DTS)].drop(columns="scored").reset_index(drop=True)  # item 2
+    u["month"] = u["target_date"].dt.to_period("M").astype(str)
+    return u
+
+
+def walk_forward(u):
+    """Item 5b: refit before each test month on scored brackets in [max(2024-05-01, m − 365 d), m), per decision time."""
+    w = f.wf_windows(TEST_MONTHS)
+    pcs, params = [], []
+    for dt in DTS:
+        x = u[u["decision_time"] == dt]
+        for r in w.itertuples():
+            if not r.traded:
+                continue
+            tr = x[(x["target_date"] >= r.train_start) & (x["target_date"] < r.train_end_excl)]
+            assert tr["target_date"].max() < r.m, "leakage"
+            coef, ok = f.fit_combined(tr["price"], tr["p_model"], tr["y"])
+            te = x[x["month"] == r.test_month]
+            pcs.append(pd.Series(f.predict_combined(coef, te["price"], te["p_model"]), index=te.index))
+            params.append({"decision_time": dt, "test_month": r.test_month, "train_start": r.train_start.date(),
+                           "train_max_date": tr["target_date"].max().date(), "n_train": len(tr),
+                           "a": coef[0], "b_m": coef[1], "b_w": coef[2], "converged": ok})
+    return pd.concat(pcs), pd.DataFrame(params)
+
+
+def build():
+    u = load_universe()
+    pc, par = walk_forward(u)
+    u["p_comb"] = pc
+    rows = []
+    for mult in FEES:
+        for arm, name in ARMS.items():
+            x = u if arm != "b" else u[u["p_comb"].notna()]  # combined arm exists only in traded months
+            p = {"a": x["p_model"], "b": x["p_comb"], "c": None}[arm]
+            side = f.longshot(x["bid"], x["ask"]) if arm == "c" else f.decide(p, x["bid"], x["ask"], mult)
+            bd = f.breakdown(side, x["y"], x["bid"], x["ask"], x["price"], mult)
+            rows.append(x.assign(arm=arm, arm_name=name, fee_mult=mult, p=np.nan if p is None else p, side=side,
+                                 traded=side != None,  # noqa: E711
+                                 cost=f.cost(side, x["bid"], x["ask"]), profit=bd["quote_fee"],
+                                 profit_mid_nofee=bd["mid_nofee"], profit_quote_nofee=bd["quote_nofee"]))
+    tr = pd.concat(rows, ignore_index=True)
+    tr["primary"] = tr["target_date"].between(*PRIMARY)
+    tr["early"] = tr["target_date"].between(*EARLY)
+    tr.to_parquet(CLEAN / "aim4_trades.parquet", index=False)
+    par.to_parquet(CLEAN / "aim4_combined_params.parquet", index=False)
+
+    print(f"  universe (scored brackets): {len(u):,} rows; dates {u['target_date'].min().date()}..{u['target_date'].max().date()}")
+    print("\n== universe brackets per decision time x window")
+    win = np.select([u["target_date"].between(*EARLY), u["target_date"].between(*PRIMARY)], ["2024-05..07", "primary"], "other")
+    print(pd.crosstab(u["decision_time"], win, margins=True).to_string())
+    print("\n== trades per arm x decision time x fee (all dates the arm covers) [YES / NO]")
+    g = tr.groupby(["arm_name", "decision_time", "fee_mult"])
+    print(pd.DataFrame({"universe": g.size(), "trades": g["traded"].sum(),
+                        "YES": g["side"].apply(lambda s: int((s == "YES").sum())),
+                        "NO": g["side"].apply(lambda s: int((s == "NO").sum()))}).to_string())
+    print("\n== combined arm: months traded per decision time:",
+          par.groupby("decision_time")["test_month"].agg(lambda s: f"{s.iloc[0]}..{s.iloc[-1]} ({len(s)})").to_dict())
+    print(f"  all fits converged: {par['converged'].all()}; leakage check: max training date < test month start "
+          f"for all {len(par)} fits")
+    print("\n== combined coefficients by test month (item 9)")
+    print(par.pivot_table(index="test_month", columns="decision_time", values=["a", "b_m", "b_w", "n_train"])
+          .round(3).to_string())
+
+
+def load_trades():
+    tr = pd.read_parquet(CLEAN / "aim4_trades.parquet")
+    assert tr["target_date"].max() < HOLDOUT
+    return tr
+
+
+def config(tr, arm, dt, mult, window="primary"):
+    x = tr[(tr["arm"] == arm) & (tr["decision_time"] == dt) & (tr["fee_mult"] == mult)]
+    if window == "primary":
+        x = x[x["primary"]]
+    elif window == "early":
+        x = x[x["early"]]
+    return x
+
+
+def tests():
+    tr = load_trades()
+    rows = []
+    for arm in "abc":
+        x = config(tr, arm, "L28", 1)
+        r = f.mean_profit_bootstrap(x["target_date"], x["traded"], x["profit"])
+        rows.append({"arm": f"({arm}) {ARMS[arm]}", "universe": len(x), "n_trades": r["n_trades"],
+                     "n_dates": r["n_dates"], "M": r["M"], "ci_lo": r["ci_lo"], "ci_hi": r["ci_hi"],
+                     "share_lt0": r["share_lt0"], "p": r["p"]})
+    t = pd.DataFrame(rows)
+    t["q"] = c2.bh_qvalues(t["p"])
+    t["edge"] = np.where((t["q"] < 0.10) & (t["M"] > 0), "yes", "no")
+    t.to_csv(CLEAN / "aim4_tests.csv", index=False)
+    print("== Aim 4 PRIMARY (items 7–8): L28, 1x fee, target dates 2024-08-01..2025-10-31; M = mean profit per trade ($)")
+    print("   BH family of 3; 'edge' iff q < 0.10 and M > 0; exploratory dress rehearsal (not a fresh test)")
+    print(t.to_string(index=False, float_format=lambda v: f"{v:+.4f}"))
+    order = np.argsort(t["p"].to_numpy())
+    print(f"\n  add-up: q monotone in p order: {bool(np.all(np.diff(t['q'].to_numpy()[order]) >= -1e-12))}")
+
+
+def summary_row(x, label):
+    t = x[x["traded"]]
+    r = f.mean_profit_bootstrap(x["target_date"], x["traded"], x["profit"])
+    daily = t.groupby("target_date")["profit"].sum().sort_index()
+    win = np.where(t["side"] == "YES", t["y"] == 1, t["y"] == 0)
+    return {"config": label, "universe": len(x), "trades": len(t), "dates": t["target_date"].nunique(),
+            "YES": int((t["side"] == "YES").sum()), "NO": int((t["side"] == "NO").sum()),
+            "mean_cost": t["cost"].mean(), "win_rate": win.mean() if len(t) else np.nan,
+            "total": t["profit"].sum(), "M": r["M"], "M_CI": f"[{r['ci_lo']:+.4f}, {r['ci_hi']:+.4f}]",
+            "p": r["p"], "max_dd": f.max_drawdown(daily.to_numpy())}
+
+
+def descriptive():
+    tr = load_trades()
+    fmt = lambda v: f"{v:+.4f}"
+    print("== item 9/11: every configuration (3 arms x {L28, L16} x {1x, 2x fee}), primary window 2024-08..2025-10")
+    rows = [summary_row(config(tr, a, dt, m), f"({a}) {ARMS[a]} {dt} fee{m}x") for dt in DTS for m in FEES for a in "abc"]
+    st = pd.DataFrame(rows)
+    print(st.to_string(index=False, float_format=fmt))
+
+    print("\n== add-up checks")
+    ok = True
+    for r in st.itertuples():
+        a, dt, m = r.config.split()[0][1], r.config.split()[2], int(r.config.split()[3][3])
+        x = config(tr, a, dt, m)
+        ok &= (x["traded"].sum() + (~x["traded"]).sum() == len(x)) and (r.YES + r.NO == r.trades)
+        ok &= np.isclose(r.total, r.M * r.trades)
+    print(f"  trades + no-trades = universe, YES + NO = trades, total = M x trades for all 12 configs: {ok}")
+
+    print("\n== descriptive windows for arms (a), (c): 2024-05..07 (before the combined arm) and 2024-05..2025-10")
+    rows = []
+    for a in "ac":
+        for dt in DTS:
+            for m in FEES:
+                rows.append(summary_row(config(tr, a, dt, m, "early"), f"({a}) {ARMS[a]} {dt} fee{m}x 2024-05..07"))
+                rows.append(summary_row(config(tr, a, dt, m, "full"), f"({a}) {ARMS[a]} {dt} fee{m}x 2024-05..2025-10"))
+    print(pd.DataFrame(rows).to_string(index=False, float_format=fmt))
+
+    print("\n== cost breakdown on the SAME trades (selected by the real rule), primary window: M at mid no fee / "
+          "quote no fee / quote + fee")
+    rows = []
+    for dt in DTS:
+        for m in FEES:
+            for a in "abc":
+                t = config(tr, a, dt, m)
+                t = t[t["traded"]]
+                rows.append({"config": f"({a}) {ARMS[a]} {dt} fee{m}x", "trades": len(t),
+                             "M_mid_nofee": t["profit_mid_nofee"].mean(), "M_quote_nofee": t["profit_quote_nofee"].mean(),
+                             "M_quote_fee": t["profit"].mean(), "half_spread_cost": (t["profit_mid_nofee"] - t["profit_quote_nofee"]).mean(),
+                             "fee_cost": (t["profit_quote_nofee"] - t["profit"]).mean()})
+    print(pd.DataFrame(rows).to_string(index=False, float_format=fmt))
+
+    print("\n== by city, by year, by cost bin (primary window): trades / M")
+    rows = []
+    for dt in DTS:
+        for m in FEES:
+            for a in "abc":
+                t = config(tr, a, dt, m)
+                t = t[t["traded"]].assign(year=lambda d: d["target_date"].dt.year,
+                                          cbin=lambda d: f.cost_bin(d["cost"]))
+                r = {"config": f"({a}) {ARMS[a]} {dt} fee{m}x"}
+                for col, keys in [("city", ["CHI", "MIA", "NY"]), ("year", [2024, 2025]), ("cbin", f.COST_LABELS)]:
+                    for k in keys:
+                        s = t[t[col] == k]["profit"]
+                        r[f"{k}"] = f"{len(s)}/{s.mean():+.3f}" if len(s) else "0/—"
+                rows.append(r)
+    print(pd.DataFrame(rows).to_string(index=False))
+
+    print("\n== combined coefficients by test month (item 9)")
+    par = pd.read_parquet(CLEAN / "aim4_combined_params.parquet")
+    print(par.pivot_table(index="test_month", columns="decision_time", values=["a", "b_m", "b_w"]).round(3).to_string())
+
+    print("\n== item 10: dress rehearsal of the Phase 8 headline test: Δ = Brier(p_c) − Brier(price), scored brackets, "
+          "primary window (negative = combined better)")
+    u = tr[(tr["arm"] == "b") & (tr["fee_mult"] == 1) & tr["primary"]]
+    rows = []
+    for dt in ["L28", "L16"]:
+        x = u[u["decision_time"] == dt]
+        d = c2.brier_terms(x["p"], x["y"]) - c2.brier_terms(x["price"], x["y"])
+        r = c2.bootstrap_mean(x["target_date"], d)
+        rows.append({"decision_time": dt, "n": len(x), "dates": r["n_dates"], "Brier_comb": c2.brier(x["p"], x["y"]),
+                     "Brier_price": c2.brier(x["price"], x["y"]),
+                     "delta [95% CI]": f"{r['delta']:+.5f} [{r['ci_lo']:+.5f}, {r['ci_hi']:+.5f}]", "p": r["p"]})
+    print(pd.DataFrame(rows).to_string(index=False, float_format=lambda v: f"{v:.5f}"))
+
+    out = figure(tr)
+    print(f"\n  figure: {out.relative_to(CLEAN.parents[1])}")
+
+
+def figure(tr):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(figsize=(8, 4.6), dpi=120)
+    dates = pd.date_range(*PRIMARY, freq="D")
+    for a, col in [("a", "#1f77b4"), ("b", "#d62728"), ("c", "#2ca02c")]:
+        t = config(tr, a, "L28", 1)
+        daily = t[t["traded"]].groupby("target_date")["profit"].sum().reindex(dates, fill_value=0.0)
+        ax.plot(dates, daily.cumsum(), color=col, lw=1.4, label=f"({a}) {ARMS[a]} ({int(t['traded'].sum()):,} trades)")
+    ax.axhline(0, color="0.5", lw=1, ls="--", label="(d) no trade")
+    ax.set_ylabel("cumulative profit ($, 1 contract per trade)")
+    ax.set_title("Aim 4 development backtest, L28, 1x fee (exploratory; target dates 2024-08..2025-10)")
+    ax.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    out = CLEAN.parents[1] / "figures" / "aim4_cumulative_pnl_L28.png"
+    fig.savefig(out)
+    plt.close(fig)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--build", action="store_true")
+    ap.add_argument("--tests", action="store_true")
+    ap.add_argument("--descriptive", action="store_true")
+    a = ap.parse_args()
+    if a.build:
+        build()
+    if a.tests:
+        tests()
+    if a.descriptive:
+        descriptive()
+
+
+if __name__ == "__main__":
+    main()
