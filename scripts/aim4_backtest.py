@@ -249,12 +249,98 @@ def figure(tr):
     return out
 
 
+SEASON = {12: "DJF", 1: "DJF", 2: "DJF", 3: "MAM", 4: "MAM", 5: "MAM", 6: "JJA", 7: "JJA", 8: "JJA",
+          9: "SON", 10: "SON", 11: "SON"}
+SEASONS = ["DJF", "MAM", "JJA", "SON"]
+CITIES3 = ["CHI", "MIA", "NY"]
+
+
+def ci(r, key="M", nd=4):
+    v = r[key] if key in r else r["delta"]
+    return f"{v:+.{nd}f} [{r['ci_lo']:+.{nd}f}, {r['ci_hi']:+.{nd}f}]"
+
+
+def by_group():
+    """Descriptive, computed after the 2026-11-20 Phase 7d amendment (development only, primary window):
+    by city (all arms, L28/L16, 1x fee, with cost breakdown) and the item-15 season tables (development comparison)."""
+    tr = load_trades()
+    tr = tr[tr["primary"]].copy()
+    tr["season"] = tr["target_date"].dt.month.map(SEASON)
+    fmt = lambda v: f"{v:+.4f}"
+    print("== DESCRIPTIVE (computed after the Phase 7d amendment; development, primary window 2024-08-01..2025-10-31)")
+    print("\n-- by city: arms a/b/c, 1x fee (M per trade, 95% date-block CI over that city's dates)")
+    rows = []
+    for dt in DTS:
+        for a in "abc":
+            for city in CITIES3:
+                x = tr[(tr["arm"] == a) & (tr["decision_time"] == dt) & (tr["fee_mult"] == 1) & (tr["city"] == city)]
+                t = x[x["traded"]]
+                r = f.mean_profit_bootstrap(x["target_date"], x["traded"], x["profit"])
+                rows.append({"config": f"({a}) {ARMS[a]} {dt}", "city": city, "trades": len(t),
+                             "dates": t["target_date"].nunique(), "YES": int((t["side"] == "YES").sum()),
+                             "NO": int((t["side"] == "NO").sum()), "M [95% CI]": ci(r), "p": r["p"],
+                             "M_mid_nofee": t["profit_mid_nofee"].mean(), "M_quote_nofee": t["profit_quote_nofee"].mean(),
+                             "M_quote_fee": t["profit"].mean()})
+    print(pd.DataFrame(rows).to_string(index=False, float_format=fmt))
+
+    print("\n-- item-15 tables on development (seasons by target date; Aug 2024 is JJA; development SON = Sep–Nov 2024 "
+          "and Sep–Oct 2025;\n   DJF = Dec 2024–Feb 2025; MAM = Mar–May 2025; JJA = Aug 2024 + Jun–Aug 2025)")
+    l28 = tr[(tr["decision_time"] == "L28") & (tr["fee_mult"] == 1)]
+    groups = [(s, None) for s in SEASONS] + [(s, c) for c in CITIES3 for s in SEASONS]
+
+    print("\n   (a) arms at L28, 1x fee: trades / dates / M [95% CI]")
+    rows = []
+    for s, c in groups:
+        r0 = {"season": s, "city": c or "all"}
+        for a in "abc":
+            x = l28[(l28["arm"] == a) & (l28["season"] == s)]
+            if c:
+                x = x[x["city"] == c]
+            r = f.mean_profit_bootstrap(x["target_date"], x["traded"], x["profit"])
+            r0[f"({a}) {ARMS[a]}"] = (f"{r['n_trades']}/{r['n_dates']}/" + (ci(r, nd=3) if r["n_trades"] else "NA"))
+        rows.append(r0)
+    print(pd.DataFrame(rows).to_string(index=False))
+
+    print("\n   (b) headline Δ = Brier(p_c) − Brier(price) at L28 [95% CI] (scored brackets)")
+    u = l28[l28["arm"] == "b"]
+    rows = []
+    for s, c in groups:
+        x = u[u["season"] == s]
+        if c:
+            x = x[x["city"] == c]
+        r = c2.bootstrap_mean(x["target_date"], c2.brier_terms(x["p"], x["y"]) - c2.brier_terms(x["price"], x["y"]))
+        rows.append({"season": s, "city": c or "all", "n": len(x), "dates": r["n_dates"],
+                     "delta [95% CI]": ci(r, "delta", 5), "p": r["p"]})
+    print(pd.DataFrame(rows).to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+
+    print("\n   (c) market activity on L28 scored brackets: spread on two-sided quotes, share one-sided, "
+          "median cumulative volume (contracts, from market_snapshots)")
+    sv = pd.read_parquet(CLEAN / "market_snapshots.parquet", columns=["ticker", "decision_time", "target_date", "cum_volume"],
+                         filters=[("target_date", "<", HOLDOUT)])
+    act = l28[l28["arm"] == "a"].merge(sv[["ticker", "decision_time", "cum_volume"]], on=["ticker", "decision_time"],
+                                        how="left", validate="one_to_one")
+    act["spread"] = act["ask"] - act["bid"]
+    rows = []
+    for s, c in groups:
+        x = act[act["season"] == s]
+        if c:
+            x = x[x["city"] == c]
+        two = x[x["valid_type"] == "two_sided"]["spread"]
+        rows.append({"season": s, "city": c or "all", "brackets": len(x), "spread_mean": two.mean(),
+                     "spread_median": two.median(), "share_one_sided": (x["valid_type"] == "one_sided").mean(),
+                     "median_cum_volume": x["cum_volume"].median()})
+    print(pd.DataFrame(rows).to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", action="store_true")
     ap.add_argument("--tests", action="store_true")
     ap.add_argument("--descriptive", action="store_true")
+    ap.add_argument("--by-group", action="store_true", help="7d: by city + item-15 season tables (development)")
     a = ap.parse_args()
+    if a.by_group:
+        by_group()
     if a.build:
         build()
     if a.tests:
