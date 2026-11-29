@@ -5,7 +5,7 @@ coding chats (Claude Code in the repo). It plays the role the proposal plays: wh
 in what order, and why. It is NOT the record of what was done (that is CLAUDE.md) and NOT the full text
 of pre-registered rules (also CLAUDE.md, which is authoritative if the two ever disagree).
 
-Last updated: 2026-11-20 (after Phase 7). Master copy: repo root `kalshi-weather-edge/CLAUDE_PLANNING.md`.
+Last updated: 2026-11-29 (after Phase 8). Master copy: repo root `kalshi-weather-edge/CLAUDE_PLANNING.md`.
 
 ## How to use and edit this file
 - Read it at the start of every chat. Planning chats: it is in the Project knowledge. Coding chats:
@@ -46,8 +46,8 @@ Cut for time (say so in the paper): RBF network, SVR, RVM; maker trading.
 | 5 | Nov 16 | Aim 2 on development dates | done |
 | 6 | Nov 19–20 | Aim 3 minimal (1-min candles around NBS releases, 2025) | done |
 | 7 | Nov 20 | Aim 4 backtest on development dates (dress rehearsal) | done |
-| 8 | Nov 30–Dec 1 | ONE run of all pre-registered tests on the holdout, then stop | next |
-| Paper | Dec 2–8 | write and submit | |
+| 8 | Nov 29 | ONE run of all pre-registered tests on the holdout, then stop | done |
+| Paper | Dec 2–8 | write and submit | next |
 
 Each phase: planning chat writes the prompt; anything tunable is pre-registered in CLAUDE.md and
 committed BEFORE code that computes results; Claude Code does sub-steps with check-ins; the phase ends
@@ -82,16 +82,17 @@ with docs/phaseN_summary.md for the planning chat.
 - **Aim 4 (Phase 7, dev dress rehearsal):** no arm has an edge; model and longshot significantly negative after
   costs (model +1.5¢ at the mid, lost to half-spread + fee); combined +0.8¢ n.s.; out-of-sample combining improves
   Brier by only ~0.0002. Phase 8: 5 families, 13 tests (items 12–16), incl. the Miami family.
+- **Phase 8 (holdout, confirmatory, run once):** Aim 1 supported (replicates); market more accurate than the model at
+  every decision time (gap larger than dev); headline not supported. Combined arm "has an edge" (M +1.7¢, q 0.065) but
+  marginal (CI lower bound +0.06¢; includes 0 without pilot dates; negative at L16); Miami combined edge (q 0.046);
+  model arm significantly negative. Post-hoc: spreads fell 4¢ → 1¢ around the holdout start (not an artifact).
 
 ## 5. Open decisions (settle before the phase that needs them)
-Phase 8 (holdout): the test list and procedures are FIXED by the Phase 7 pre-registration items 12–16
-(5 families, 13 tests; season breakdown descriptive). Execution questions only, from docs/phase7_summary.md:
-1. Holdout data completeness through 2026-11-11 (candles, MOS, CLI, results): counts-only check; anything to refetch?
-2. Holdout modes for aim1_walkforward.py, aim2_build.py, aim4_backtest.py (separate *_holdout outputs; code +
-   simulated checks committed before the run).
-3. Order of runs; one script runs all 13 tests once.
-4. Scope of the Jul 5–Sep 4 2026 "with and without" reporting (every family or Aim 4 only).
-5. Output locations (phase8_results.csv, docs/phase8_summary.md).
+Paper (Dec 2–8):
+1. Structure and figures (which reliability, P&L and spread figures go in).
+2. How to present the combined arm: registered verdict 'edge', with the marginal-evidence caveats and the post-hoc
+   spread finding.
+3. Division of writing with Noah.
 
 ## 6. Paper map (where each part comes from)
 - Data: docs/phase2_summary.md. Methods/pre-registration: CLAUDE.md Key decisions + amendments.

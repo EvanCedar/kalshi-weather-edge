@@ -573,6 +573,15 @@ tables). Holdout data has only been fetched and counted. No holdout metric has b
   over the price by only ~0.0002 out of sample (Δ −0.00017 [−0.00102, +0.00071]) vs b_w ≈ 0.35 in sample; b_w drifts
   0.77 (3-month window) → ~0.3 (365 days). By city (descriptive): MIA model +0.018, combined +0.025 at L28 (CIs
   include 0; negative at L16) → Phase 8 Miami family (item 14). Seasons: no CI excludes 0 at the all-city level.
+- 8 Phase 8 (holdout, confirmatory, run once 2026-11-29; commit 9b9cb2b; results sha256 566836de…): Aim 1 supported
+  (Δ −0.0395 [−0.0579, −0.0220]; dev −0.048) → replicates. Aim 2: model and market differ, market more accurate in 6/6
+  (q 0.001), gap larger than on development (Brier +0.012/+0.013/+0.021 vs +0.007/+0.008/+0.019). Headline not supported
+  (Δ −0.00023 [−0.00075, +0.00033], p 0.43): combining does not improve accuracy. Aim 4: model significantly negative
+  (−0.0219, q 0.003); longshot no edge; combined "has an edge" (M +0.0166 [+0.0006, +0.0325], q 0.065) but marginal:
+  CI includes 0 without the pilot dates (+0.0165 [−0.0010, +0.0334]), touches 0 at 2× fee, negative at L16 (−0.0084).
+  Miami: combined has an edge (+0.0335 [+0.0063, +0.0599], q 0.046; not independent of the all-city result), model no
+  edge. Post-hoc (after 8d): L28 two-sided spread median fell gradually 4¢ → 1¢ (2025-10..12), not a source/units
+  artifact → holdout costs far below development (combined half-spread cost ~0.7¢ vs 1.8¢).
 - Phase 3 to-do (from Phase 2): as-of forward-fill quotes; pre-register a liquidity/quote-validity filter
   (bid 0 / ask 1 = no quote) before any model-vs-market metric.
 
@@ -631,3 +640,6 @@ tables). Holdout data has only been fetched and counted. No holdout metric has b
 - 2026-11-29 8b: phase8_counts.py (6f6bcef): holdout 1,128 events / 6,768 markets, all with candles; CLI 1,127/1,128 (MIA 2026-04-11 missing, dropped from Aim 1); NBS/MAV present at all 3,384 decision rows; missing runs NBS 2026-02-22 07Z + 2026-11-03 12Z..11-04 12Z (5; NBS age up to 36 h around the gap), MAV 2026-09-20 00Z (not on IEM, probe 3 req); 36 open markets are 2026-11-12/13; KXHIGHMIA-26APR11 settled 'scalar' with no yes.
 - 2026-11-29 8b: amendment item 24 (e2fdb82): no-yes events are unscored in Aims 2/4/headline/Miami (already implied by no label → no model probability); assertion scoped to scored events.
 - 2026-11-29 8c: holdout flags in aim1_walkforward/aim2_build/aim4_backtest (same functions, *_holdout outputs, counts-only printing); check_holdout_modes.py reproduces all 8 dev outputs (max |diff| 0); test_phase8_run.py 26/26; phase8_run.py --dev reproduces Aim 2/Aim 4 exactly and Aim 1/headline/Miami to printed precision (Aim 1 p 0.001); phase8_descriptives.py --dev OK; item 24 drops 6 holdout brackets per decision time (0cd5c89). No --holdout mode run.
+- 2026-11-29 8d: holdout builds — aim1 (+lag60) 20,286 rows, 1,127 city-days, 39/39 fits converged; aim2 (+lag60) 20,304 rows, scored L36/L28/L16 = 6,628/6,730/6,716, item 24 drops 6/decision time; aim4 80,676 trade rows, 26/26 combined fits converged (all from commit 9b9cb2b).
+- 2026-11-29 8d: phase8_run.py --holdout run ONCE (commit 9b9cb2b; phase8_results.csv sha256 566836de…): Aim 1 supported (Δ −0.0395 [−0.0579, −0.0220]); Aim 2 6/6 market more accurate (q 0.001); headline not supported (Δ −0.00023 [−0.00075, +0.00033], p 0.43); Aim 4 model significantly negative (q 0.003), combined has an edge (M +0.0166 [+0.0006, +0.0325], q 0.065), longshot no edge; Miami combined has an edge (M +0.0335 [+0.0063, +0.0599], q 0.046), model no edge.
+- 2026-11-29 8d: phase8_descriptives.py --holdout (tables in data/clean/phase8_desc_holdout/); holdout figures f9a583f; no existing figure changed.
