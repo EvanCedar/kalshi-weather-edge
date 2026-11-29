@@ -462,6 +462,17 @@ tables). Holdout data has only been fetched and counted. No holdout metric has b
     holdout run.
 23. Lag +60 on the holdout (Phase 2a sensitivity), descriptive only: Aim 1 L28 Δ and Aim 2 Δ_B at L36/L28/L16 with
     95% CIs, from the lag-60 feature path (same code). Not run for Aim 4 (Phase 7 item 11).
+24. (ADDED 2026-11-29 after 8b, which printed counts only; no holdout metric computed.) Events whose Kalshi
+    results do not contain exactly one yes are not scored in Aims 2/4, the headline or the Miami family.
+    Holdout: KXHIGHMIA-26APR11 (B78.5 and B80.5 settled 'scalar', the other four no; no expiration_value;
+    no CLI high). Development: none (checked in 8b follow-up).
+    - This follows from the registered rules: the city-day has no label, so no Aim 1 prediction (Phase 4),
+      and brackets without a model probability are not scored (Phase 5 item 2, Phase 7 item 2). It is
+      stated here because the build code asserted exactly one yes on every event.
+    - The event is listed, and its brackets are counted per decision time as dropped. No scalar payout is
+      used anywhere. Its brackets have y = missing (never 0) and are excluded from combined-model training.
+    - Code: the exactly-one-yes assertion applies to every event with at least one scored bracket; any
+      other no-yes event raises an error unless it has no model probability for any bracket.
 
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
@@ -616,3 +627,5 @@ tables). Holdout data has only been fetched and counted. No holdout metric has b
 - 2026-11-20 7c: aim4_backtest.py (6dbebbb); L28 1x primary: model M −0.0197 [−0.032, −0.006] (q 0.008, negative), combined +0.0083 [−0.010, +0.026] (q 0.39), longshot −0.0093 [−0.017, −0.002] (q 0.008, negative) → no edge; model at mid/no fee +0.015 lost to half-spread 1.9¢ + fee 1.6¢; combined positive only in MIA/2025; b_w walk-forward 0.77 → 0.29; headline rehearsal Δ Brier −0.0002 [−0.0010, +0.0007] (p 0.68); figures/aim4_cumulative_pnl_L28.png.
 - 2026-11-20 7d: amendment — Phase 8 Miami family (model + combined, L28, BH of 2) and descriptive season breakdown, committed before any holdout metric.
 - 2026-11-20 7d: aim4_backtest.py --by-group (90e7def): by city (MIA model +0.018, combined +0.025 at L28, CIs incl. 0; MIA negative at L16) and item-15 season tables on development (no all-city CI excludes 0); docs/phase7_summary.md.
+- 2026-11-29 8a: Phase 8 execution amendment (items 17–23) committed (4bb581f) before any holdout metric.
+- 2026-11-29 8b: phase8_counts.py (6f6bcef): holdout 1,128 events / 6,768 markets, all with candles; CLI 1,127/1,128 (MIA 2026-04-11 missing, dropped from Aim 1); NBS/MAV present at all 3,384 decision rows; missing runs NBS 2026-02-22 07Z + 2026-11-03 12Z..11-04 12Z (5; NBS age up to 36 h around the gap), MAV 2026-09-20 00Z (not on IEM, probe 3 req); 36 open markets are 2026-11-12/13; KXHIGHMIA-26APR11 settled 'scalar' with no yes.
