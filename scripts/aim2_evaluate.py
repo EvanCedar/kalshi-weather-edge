@@ -99,7 +99,7 @@ def reliability_table(b):
     return pd.concat(out, axis=1)
 
 
-def plot_reliability(rel, dt, n):
+def plot_reliability(rel, dt, n, out=None, title=None):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -119,7 +119,9 @@ def plot_reliability(rel, dt, n):
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     fig.tight_layout()
-    out = CLEAN.parents[1] / "figures" / f"aim2_reliability_{dt}.png"
+    if title:
+        ax.set_title(title)
+    out = out or CLEAN.parents[1] / "figures" / f"aim2_reliability_{dt}.png"
     fig.savefig(out)
     plt.close(fig)
     return out

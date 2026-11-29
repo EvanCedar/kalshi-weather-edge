@@ -19,31 +19,75 @@ from common import CLEAN
 
 warnings.filterwarnings("ignore", category=DeprecationWarning, message=".*generic.*unit.*")
 W_START, W_END, HOLDOUT = pd.Timestamp("2024-05-01"), pd.Timestamp("2025-10-31"), pd.Timestamp("2025-11-01")
+HOLD_END = pd.Timestamp("2026-11-11")
 DEV_START = pd.Timestamp("2023-05-11")
 DTS = ["L36", "L28", "L16"]
 NOT_HOLDOUT = [("target_date", "<", HOLDOUT)]
+# Phase 8a item 18/21: same functions for both periods; period = (window, split, input/output suffix)
+PERIODS = {"dev": {"window": (W_START, W_END), "split": "dev", "suffix": ""},
+           "holdout": {"window": (HOLDOUT, HOLD_END), "split": "holdout", "suffix": "_holdout"}}
 
 pd.set_option("display.width", 220)
 
 
-def load_snapshots():
+def require(path):
+    from pathlib import Path
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"required input missing: {path}")
+    return path
+
+
+def load_snapshots(mode="dev", path=None):
     cols = ["ticker", "event_ticker", "city", "target_date", "decision_time", "split", "lo", "hi", "bid", "ask",
             "quote_age_h", "valid", "valid_type", "price", "tradeable", "all_valid", "norm_price", "result"]
-    s = pd.read_parquet(CLEAN / "market_snapshots.parquet", columns=cols, filters=NOT_HOLDOUT)
-    assert (s["target_date"] < HOLDOUT).all() and (s["split"] == "dev").all()
+    p = require(path or CLEAN / "market_snapshots.parquet")
+    if mode == "dev":
+        s = pd.read_parquet(p, columns=cols, filters=NOT_HOLDOUT)
+        assert (s["target_date"] < HOLDOUT).all() and (s["split"] == "dev").all()
+    else:
+        lo, hi = PERIODS[mode]["window"]
+        s = pd.read_parquet(p, columns=cols, filters=[("target_date", ">=", lo), ("target_date", "<=", hi)])
+        assert s["target_date"].between(lo, hi).all() and (s["split"] == PERIODS[mode]["split"]).all()
     return s
 
 
-def load_model(suffix=""):
-    p = pd.read_parquet(CLEAN / f"aim1_predictions{suffix}.parquet",
-                        columns=["ticker", "decision_time", "target_date", "p_scaled", "y"], filters=NOT_HOLDOUT)
-    assert (p["target_date"] < HOLDOUT).all()
+def load_model(suffix="", mode="dev", path=None):
+    p = require(path or CLEAN / f"aim1_predictions{suffix}.parquet")
+    lo, hi = PERIODS[mode]["window"]
+    flt = NOT_HOLDOUT if mode == "dev" else [("target_date", ">=", lo), ("target_date", "<=", hi)]
+    p = pd.read_parquet(p, columns=["ticker", "decision_time", "target_date", "p_scaled", "y"], filters=flt)
+    if mode == "dev":
+        assert (p["target_date"] < HOLDOUT).all()
     return p.rename(columns={"p_scaled": "p_model", "y": "y_cli"}).drop(columns="target_date")
 
 
-def build(s_all, suffix=""):
-    s = s_all[s_all["target_date"].between(W_START, W_END)].copy()
-    m = load_model(suffix)
+def apply_no_yes_rule(t):
+    """Phase 8b item 24: an event whose Kalshi results do not contain exactly one yes is allowed only if no bracket of
+    it has a model probability (then: kept, y = missing, unscored, counted as dropped). Otherwise raise.
+    Expects columns event_ticker, decision_time, result, has_model, scored. Returns (t, dropped_counts, events)."""
+    yes = (t["result"] == "yes").groupby([t["event_ticker"], t["decision_time"]]).sum()
+    bad_keys = yes[yes != 1].index
+    bad_events = sorted({e for e, _ in bad_keys})
+    if bad_events:
+        b = t["event_ticker"].isin(bad_events)
+        with_model = sorted(t.loc[b & t["has_model"], "event_ticker"].unique())
+        if with_model:
+            raise AssertionError(f"events without exactly one yes that have a model probability: {with_model}")
+        assert not t.loc[b, "scored"].any()
+        t = t.copy()
+        t["y"] = t["y"].astype(float)
+        t.loc[b, "y"] = np.nan  # never 0; no scalar payout is used
+        dropped = t[b].groupby("decision_time").size().reindex(DTS, fill_value=0)
+    else:
+        dropped = pd.Series(0, index=DTS)
+    return t, dropped, bad_events
+
+
+def build(s_all, suffix="", mode="dev", out_dir=None, pred_path=None):
+    lo, hi = PERIODS[mode]["window"]
+    s = s_all[s_all["target_date"].between(lo, hi)].copy()
+    m = load_model(suffix + PERIODS[mode]["suffix"], mode, pred_path)
     n_pred_unmatched = len(m.merge(s[["ticker", "decision_time"]], how="left", indicator=True)
                            .query("_merge == 'left_only'"))
     t = s.merge(m, on=["ticker", "decision_time"], how="left", validate="one_to_one")
@@ -58,9 +102,11 @@ def build(s_all, suffix=""):
     t["price_bin"] = c.price_bin(t["price"].where(t["scored"]))
 
     # asserts
-    assert t["target_date"].max() < HOLDOUT, "holdout date"
-    assert t["target_date"].between(W_START, W_END).all(), "date outside window"
-    yes = t.groupby(["event_ticker", "decision_time"])["y"].sum()
+    if mode == "dev":
+        assert t["target_date"].max() < HOLDOUT, "holdout date"
+    assert t["target_date"].between(lo, hi).all(), "date outside window"
+    t, dropped, bad_events = apply_no_yes_rule(t)  # item 24: exactly one yes on every event with a model p
+    yes = t[~t["event_ticker"].isin(bad_events)].groupby(["event_ticker", "decision_time"])["y"].sum()
     assert (yes == 1).all(), f"events without exactly one yes: {yes[yes != 1].head().to_dict()}"
     pm = t["p_model"].dropna()
     assert pm.between(0.005, 0.995).all(), "model p outside [0.005, 0.995]"
@@ -70,7 +116,15 @@ def build(s_all, suffix=""):
             "quote_age_h", "valid", "valid_type", "price", "price_bin", "tradeable", "all_valid", "norm_price",
             "p_model", "has_model", "scored", "full_ladder_aim2", "p_model_norm", "common", "y", "y_cli", "result"]
     t = t[cols].sort_values(["decision_time", "city", "target_date", "lo"]).reset_index(drop=True)
-    t.to_parquet(CLEAN / f"aim2_table{suffix}.parquet", index=False)
+    out = out_dir or CLEAN
+    name = f"aim2_table{suffix}{PERIODS[mode]['suffix']}.parquet"
+    t.to_parquet(out / name, index=False)
+    if mode != "dev":  # item 18: counts and date ranges only
+        print(f"  {name}: {len(t):,} rows, target dates {t['target_date'].min().date()}..{t['target_date'].max().date()}; "
+              f"scored brackets {t[t['scored']].groupby('decision_time').size().reindex(DTS).to_dict()}; "
+              f"prediction rows unmatched {n_pred_unmatched}")
+        print(f"  item 24 no-yes events (unscored, y missing): {bad_events}; brackets dropped per decision time "
+              f"{dropped.to_dict()}")
     return t, n_pred_unmatched
 
 
@@ -142,6 +196,12 @@ def report(t, s_all, n_unmatched):
 
 
 def main():
+    import sys
+    if "--holdout" in sys.argv:  # Phase 8 (item 18): aim2_table_holdout + aim2_table_lag60_holdout, counts only
+        s_all = load_snapshots("holdout")
+        build(s_all, "", "holdout")
+        build(s_all, "_lag60", "holdout")
+        return
     s_all = load_snapshots()
     t, n_un = build(s_all)
     report(t, s_all, n_un)

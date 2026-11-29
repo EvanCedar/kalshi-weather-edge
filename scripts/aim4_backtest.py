@@ -35,26 +35,59 @@ TEST_MONTHS = pd.period_range("2024-05", "2025-10", freq="M")
 pd.set_option("display.width", 240)
 
 
-def load_universe():
-    t = pd.read_parquet(CLEAN / "aim2_table.parquet", filters=[("target_date", "<", HOLDOUT)],
-                        columns=["ticker", "event_ticker", "city", "target_date", "decision_time", "bid", "ask",
-                                 "valid_type", "price", "p_model", "scored", "y"])
-    assert t["target_date"].max() < HOLDOUT, "holdout row loaded"
-    u = t[t["scored"] & t["decision_time"].isin(DTS)].drop(columns="scored").reset_index(drop=True)  # item 2
+HOLD_END = pd.Timestamp("2026-11-11")
+UCOLS = ["ticker", "event_ticker", "city", "target_date", "decision_time", "bid", "ask", "valid_type", "price",
+         "p_model", "scored", "y"]
+# Phase 8a items 12/18/21: same functions for both periods. The holdout combined windows [m − 365 d, m) span
+# 2025-11-01, so the holdout universe explicitly lists the development aim2_table as a training input.
+PERIODS = {
+    "dev": {"inputs": ["aim2_table.parquet"], "test_months": TEST_MONTHS, "trade": (EARLY[0], PRIMARY[1]),
+            "primary": PRIMARY, "early": EARLY, "suffix": ""},
+    "holdout": {"inputs": ["aim2_table.parquet", "aim2_table_holdout.parquet"],
+                "test_months": pd.period_range("2025-11", "2026-11", freq="M"), "trade": (HOLDOUT, HOLD_END),
+                "primary": (HOLDOUT, HOLD_END), "early": None, "suffix": "_holdout"},
+}
+
+
+def require(path):
+    from pathlib import Path
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"required input missing: {path}")
+    return path
+
+
+def load_universe(mode="dev", dts=None, in_dir=None):
+    """Scored brackets (item 2) at the given decision times. dev: development table only (no holdout row, asserted);
+    holdout: dev table (training windows) + holdout table. Item 24: rows with y missing are never scored."""
+    dts = DTS if dts is None else dts
+    parts = []
+    for name in PERIODS[mode]["inputs"]:
+        p = require((in_dir or CLEAN) / name)
+        flt = [("target_date", "<", HOLDOUT)] if name == "aim2_table.parquet" else \
+            [("target_date", ">=", HOLDOUT), ("target_date", "<=", HOLD_END)]
+        t = pd.read_parquet(p, filters=flt, columns=UCOLS)
+        if name == "aim2_table.parquet":
+            assert t["target_date"].max() < HOLDOUT, "holdout row loaded"
+        parts.append(t)
+    t = pd.concat(parts, ignore_index=True) if len(parts) > 1 else parts[0]
+    u = t[t["scored"] & t["decision_time"].isin(dts)].drop(columns="scored").reset_index(drop=True)  # item 2
+    assert u["y"].notna().all(), "scored bracket with missing y (item 24)"
     u["month"] = u["target_date"].dt.to_period("M").astype(str)
     return u
 
 
-def walk_forward(u):
+def walk_forward(u, test_months=None, dts=None):
     """Item 5b: refit before each test month on scored brackets in [max(2024-05-01, m − 365 d), m), per decision time."""
-    w = f.wf_windows(TEST_MONTHS)
+    w = f.wf_windows(TEST_MONTHS if test_months is None else test_months)
+    dts = DTS if dts is None else dts
     pcs, params = [], []
-    for dt in DTS:
+    for dt in dts:
         x = u[u["decision_time"] == dt]
         for r in w.itertuples():
             if not r.traded:
                 continue
-            tr = x[(x["target_date"] >= r.train_start) & (x["target_date"] < r.train_end_excl)]
+            tr = x[(x["target_date"] >= r.train_start) & (x["target_date"] < r.train_end_excl) & x["y"].notna()]
             assert tr["target_date"].max() < r.m, "leakage"
             coef, ok = f.fit_combined(tr["price"], tr["p_model"], tr["y"])
             te = x[x["month"] == r.test_month]
@@ -63,6 +96,46 @@ def walk_forward(u):
                            "train_max_date": tr["target_date"].max().date(), "n_train": len(tr),
                            "a": coef[0], "b_m": coef[1], "b_w": coef[2], "converged": ok})
     return pd.concat(pcs), pd.DataFrame(params)
+
+
+def make_trades(u, pc):
+    """Arms a/b/c x fee levels on the universe rows (b only where a combined probability exists)."""
+    u = u.copy()
+    u["p_comb"] = pc
+    rows = []
+    for mult in FEES:
+        for arm, name in ARMS.items():
+            x = u if arm != "b" else u[u["p_comb"].notna()]
+            p = {"a": x["p_model"], "b": x["p_comb"], "c": None}[arm]
+            side = f.longshot(x["bid"], x["ask"]) if arm == "c" else f.decide(p, x["bid"], x["ask"], mult)
+            bd = f.breakdown(side, x["y"], x["bid"], x["ask"], x["price"], mult)
+            rows.append(x.assign(arm=arm, arm_name=name, fee_mult=mult, p=np.nan if p is None else p, side=side,
+                                 traded=side != None,  # noqa: E711
+                                 cost=f.cost(side, x["bid"], x["ask"]), profit=bd["quote_fee"],
+                                 profit_mid_nofee=bd["mid_nofee"], profit_quote_nofee=bd["quote_nofee"]))
+    return pd.concat(rows, ignore_index=True)
+
+
+def build_period(mode="dev", out_dir=None, in_dir=None, quiet=False):
+    """Same code path for both periods (Phase 8a item 18): universe -> walk-forward -> trades on the period's trade
+    window -> aim4_trades{suffix}.parquet + aim4_combined_params{suffix}.parquet in out_dir."""
+    per = PERIODS[mode]
+    u = load_universe(mode, in_dir=in_dir)
+    pc, par = walk_forward(u, per["test_months"])
+    lo, hi = per["trade"]
+    keep = u["target_date"].between(lo, hi)
+    tr = make_trades(u[keep].reset_index(drop=True), pc.reindex(u.index)[keep].reset_index(drop=True))
+    tr["primary"] = tr["target_date"].between(*per["primary"])
+    tr["early"] = tr["target_date"].between(*per["early"]) if per["early"] else False
+    out = out_dir or CLEAN
+    tr.to_parquet(out / f"aim4_trades{per['suffix']}.parquet", index=False)
+    par.to_parquet(out / f"aim4_combined_params{per['suffix']}.parquet", index=False)
+    if quiet:
+        print(f"  aim4_trades{per['suffix']}.parquet: {len(tr):,} rows, target dates {tr['target_date'].min().date()}.."
+              f"{tr['target_date'].max().date()}; aim4_combined_params{per['suffix']}.parquet: {len(par)} fits, "
+              f"converged {int(par['converged'].sum())}/{len(par)}, test months {par['test_month'].min()}.."
+              f"{par['test_month'].max()}")
+    return tr, par
 
 
 def build():
@@ -260,15 +333,8 @@ def ci(r, key="M", nd=4):
     return f"{v:+.{nd}f} [{r['ci_lo']:+.{nd}f}, {r['ci_hi']:+.{nd}f}]"
 
 
-def by_group():
-    """Descriptive, computed after the 2026-11-20 Phase 7d amendment (development only, primary window):
-    by city (all arms, L28/L16, 1x fee, with cost breakdown) and the item-15 season tables (development comparison)."""
-    tr = load_trades()
-    tr = tr[tr["primary"]].copy()
-    tr["season"] = tr["target_date"].dt.month.map(SEASON)
-    fmt = lambda v: f"{v:+.4f}"
-    print("== DESCRIPTIVE (computed after the Phase 7d amendment; development, primary window 2024-08-01..2025-10-31)")
-    print("\n-- by city: arms a/b/c, 1x fee (M per trade, 95% date-block CI over that city's dates)")
+def by_city_table(tr):
+    """tr: primary-window trades. By city: arms a/b/c, L28/L16, 1x fee, M with a CI over that city's dates."""
     rows = []
     for dt in DTS:
         for a in "abc":
@@ -281,55 +347,75 @@ def by_group():
                              "NO": int((t["side"] == "NO").sum()), "M [95% CI]": ci(r), "p": r["p"],
                              "M_mid_nofee": t["profit_mid_nofee"].mean(), "M_quote_nofee": t["profit_quote_nofee"].mean(),
                              "M_quote_fee": t["profit"].mean()})
-    print(pd.DataFrame(rows).to_string(index=False, float_format=fmt))
+    return pd.DataFrame(rows)
 
-    print("\n-- item-15 tables on development (seasons by target date; Aug 2024 is JJA; development SON = Sep–Nov 2024 "
-          "and Sep–Oct 2025;\n   DJF = Dec 2024–Feb 2025; MAM = Mar–May 2025; JJA = Aug 2024 + Jun–Aug 2025)")
+
+def season_tables(tr, sv, extra_groups=()):
+    """Item 15 on primary-window trades tr (with a 'season' column) and snapshot cum_volume sv:
+    (a) arms at L28 1x, (b) headline Δ at L28, (c) market activity; by season and city x season.
+    extra_groups: (label, mask_function) pairs appended as additional rows (e.g. JJA without the pilot dates)."""
     l28 = tr[(tr["decision_time"] == "L28") & (tr["fee_mult"] == 1)]
-    groups = [(s, None) for s in SEASONS] + [(s, c) for c in CITIES3 for s in SEASONS]
+    groups = [(s, None, None) for s in SEASONS] + [(s, c, None) for c in CITIES3 for s in SEASONS] + \
+        [(lab, None, fn) for lab, fn in extra_groups]
 
-    print("\n   (a) arms at L28, 1x fee: trades / dates / M [95% CI]")
+    def sel(x, s, c, fn):
+        x = fn(x) if fn is not None else x[x["season"] == s]
+        return x[x["city"] == c] if c else x
+
     rows = []
-    for s, c in groups:
+    for s, c, fn in groups:
         r0 = {"season": s, "city": c or "all"}
         for a in "abc":
-            x = l28[(l28["arm"] == a) & (l28["season"] == s)]
-            if c:
-                x = x[x["city"] == c]
+            x = sel(l28[l28["arm"] == a], s, c, fn)
             r = f.mean_profit_bootstrap(x["target_date"], x["traded"], x["profit"])
             r0[f"({a}) {ARMS[a]}"] = (f"{r['n_trades']}/{r['n_dates']}/" + (ci(r, nd=3) if r["n_trades"] else "NA"))
         rows.append(r0)
-    print(pd.DataFrame(rows).to_string(index=False))
+    arms = pd.DataFrame(rows)
 
-    print("\n   (b) headline Δ = Brier(p_c) − Brier(price) at L28 [95% CI] (scored brackets)")
     u = l28[l28["arm"] == "b"]
     rows = []
-    for s, c in groups:
-        x = u[u["season"] == s]
-        if c:
-            x = x[x["city"] == c]
+    for s, c, fn in groups:
+        x = sel(u, s, c, fn)
         r = c2.bootstrap_mean(x["target_date"], c2.brier_terms(x["p"], x["y"]) - c2.brier_terms(x["price"], x["y"]))
         rows.append({"season": s, "city": c or "all", "n": len(x), "dates": r["n_dates"],
                      "delta [95% CI]": ci(r, "delta", 5), "p": r["p"]})
-    print(pd.DataFrame(rows).to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+    head = pd.DataFrame(rows)
 
-    print("\n   (c) market activity on L28 scored brackets: spread on two-sided quotes, share one-sided, "
-          "median cumulative volume (contracts, from market_snapshots)")
-    sv = pd.read_parquet(CLEAN / "market_snapshots.parquet", columns=["ticker", "decision_time", "target_date", "cum_volume"],
-                         filters=[("target_date", "<", HOLDOUT)])
     act = l28[l28["arm"] == "a"].merge(sv[["ticker", "decision_time", "cum_volume"]], on=["ticker", "decision_time"],
                                         how="left", validate="one_to_one")
     act["spread"] = act["ask"] - act["bid"]
     rows = []
-    for s, c in groups:
-        x = act[act["season"] == s]
-        if c:
-            x = x[x["city"] == c]
+    for s, c, fn in groups:
+        x = sel(act, s, c, fn)
         two = x[x["valid_type"] == "two_sided"]["spread"]
         rows.append({"season": s, "city": c or "all", "brackets": len(x), "spread_mean": two.mean(),
                      "spread_median": two.median(), "share_one_sided": (x["valid_type"] == "one_sided").mean(),
                      "median_cum_volume": x["cum_volume"].median()})
-    print(pd.DataFrame(rows).to_string(index=False, float_format=lambda v: f"{v:.3f}"))
+    return arms, head, pd.DataFrame(rows)
+
+
+def by_group():
+    """Descriptive, computed after the 2026-11-20 Phase 7d amendment (development only, primary window):
+    by city (all arms, L28/L16, 1x fee, with cost breakdown) and the item-15 season tables (development comparison)."""
+    tr = load_trades()
+    tr = tr[tr["primary"]].copy()
+    tr["season"] = tr["target_date"].dt.month.map(SEASON)
+    fmt = lambda v: f"{v:+.4f}"
+    print("== DESCRIPTIVE (computed after the Phase 7d amendment; development, primary window 2024-08-01..2025-10-31)")
+    print("\n-- by city: arms a/b/c, 1x fee (M per trade, 95% date-block CI over that city's dates)")
+    print(by_city_table(tr).to_string(index=False, float_format=fmt))
+    print("\n-- item-15 tables on development (seasons by target date; Aug 2024 is JJA; development SON = Sep–Nov 2024 "
+          "and Sep–Oct 2025;\n   DJF = Dec 2024–Feb 2025; MAM = Mar–May 2025; JJA = Aug 2024 + Jun–Aug 2025)")
+    sv = pd.read_parquet(CLEAN / "market_snapshots.parquet", columns=["ticker", "decision_time", "target_date", "cum_volume"],
+                         filters=[("target_date", "<", HOLDOUT)])
+    arms, head, act = season_tables(tr, sv)
+    print("\n   (a) arms at L28, 1x fee: trades / dates / M [95% CI]")
+    print(arms.to_string(index=False))
+    print("\n   (b) headline Δ = Brier(p_c) − Brier(price) at L28 [95% CI] (scored brackets)")
+    print(head.to_string(index=False, float_format=lambda v: f"{v:.4f}"))
+    print("\n   (c) market activity on L28 scored brackets: spread on two-sided quotes, share one-sided, "
+          "median cumulative volume (contracts, from market_snapshots)")
+    print(act.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
 
 
 def main():
@@ -338,7 +424,14 @@ def main():
     ap.add_argument("--tests", action="store_true")
     ap.add_argument("--descriptive", action="store_true")
     ap.add_argument("--by-group", action="store_true", help="7d: by city + item-15 season tables (development)")
+    ap.add_argument("--holdout", action="store_true",
+                    help="Phase 8: with --build only; writes aim4_*_holdout.parquet, prints counts only")
     a = ap.parse_args()
+    if a.holdout:
+        if not a.build or a.tests or a.descriptive or a.by_group:
+            raise SystemExit("--holdout is allowed with --build only (tests come from phase8_run.py)")
+        build_period("holdout", quiet=True)
+        return
     if a.by_group:
         by_group()
     if a.build:

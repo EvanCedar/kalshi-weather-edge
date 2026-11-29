@@ -22,23 +22,42 @@ from common import CLEAN
 
 warnings.filterwarnings("ignore", category=DeprecationWarning, message=".*generic.*unit.*")
 DEV_END = pd.Timestamp("2025-10-31")
+HOLD_START, HOLD_END = pd.Timestamp("2025-11-01"), pd.Timestamp("2026-11-11")
 TEST_MONTHS = pd.period_range("2024-05", "2025-10", freq="M")
 DTS = ["L36", "L28", "L16"]
 WINDOW = pd.Timedelta(days=365)
+# Phase 8a item 18/21: the period is a parameter; holdout mode uses the same functions with these settings.
+PERIODS = {
+    "dev": {"test_months": TEST_MONTHS, "max_date": DEV_END, "suffix": ""},
+    "holdout": {"test_months": pd.period_range("2025-11", "2026-11", freq="M"), "max_date": HOLD_END,
+                "suffix": "_holdout"},
+}
 
 pd.set_option("display.width", 220)
 
 
-def load_features(fname="features.parquet"):
-    f = pd.read_parquet(CLEAN / fname)
-    f = f[f["target_date"] <= DEV_END]  # holdout never enters Phase 4
+def require(path):
+    """Explicit input path; a missing input raises (no fallback to another file)."""
+    from pathlib import Path
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"required input missing: {path}")
+    return path
+
+
+def load_features(fname="features.parquet", max_date=DEV_END, path=None):
+    """Labeled city-days with target_date <= max_date (dev: <= 2025-10-31, asserted)."""
+    p = require(path or CLEAN / fname)
+    f = pd.read_parquet(p, filters=[("target_date", "<=", max_date)])  # later rows are never loaded
+    if max_date <= DEV_END:
+        assert f["target_date"].max() <= DEV_END, "holdout row loaded in development mode"
     f = f[f["label"].notna()]  # unlabeled city-days excluded everywhere
     return f.reset_index(drop=True)
 
 
-def make_folds(f):
+def make_folds(f, test_months=None):
     """Yield (test_month, train_df, test_df) for each test month; frames hold all decision times."""
-    for tm in TEST_MONTHS:
+    for tm in (TEST_MONTHS if test_months is None else test_months):
         start = tm.start_time
         train = f[(f["target_date"] >= start - WINDOW) & (f["target_date"] < start)]
         test = f[(f["target_date"] >= start) & (f["target_date"] <= tm.end_time.normalize()) & f["has_event"]]
@@ -76,17 +95,18 @@ def show_folds(f):
           f"{excl.drop_duplicates(['city', 'target_date'])[['city', 'target_date']].astype(str).values.tolist()}")
 
 
-def load_ladders():
+def load_ladders(max_date=DEV_END, path=None):
     """Bracket structure of the kept events (duplicate rule applied in the snapshots); lo/hi only, no outcomes."""
-    s = pd.read_parquet(CLEAN / "market_snapshots.parquet",
-                        columns=["ticker", "event_ticker", "decision_time", "target_date", "lo", "hi"])
-    s = s[(s["decision_time"] == "L28") & (s["target_date"] <= DEV_END)]  # structure is identical across times
+    s = pd.read_parquet(require(path or CLEAN / "market_snapshots.parquet"),
+                        columns=["ticker", "event_ticker", "decision_time", "target_date", "lo", "hi"],
+                        filters=[("target_date", "<=", max_date)])
+    s = s[(s["decision_time"] == "L28") & (s["target_date"] <= max_date)]  # structure is identical across times
     return s[["ticker", "event_ticker", "lo", "hi"]].reset_index(drop=True)
 
 
-def fit_predict(f, ladders):
+def fit_predict(f, ladders, test_months=None):
     preds, params = [], []
-    for k, (tm, train_all, test_all) in enumerate(make_folds(f), start=1):
+    for k, (tm, train_all, test_all) in enumerate(make_folds(f, test_months), start=1):
         cd = train_all.drop_duplicates(["city", "target_date"])
         clim = m.fit_clim(cd[["city", "target_date", "label"]])  # labels only; same for every decision time
         for dt in DTS:
@@ -120,6 +140,28 @@ def fit_predict(f, ladders):
             "nbs", "mav", "xnd"]
     pred = pd.concat(preds)[cols].sort_values(["decision_time", "city", "target_date", "lo"]).reset_index(drop=True)
     return pred, pd.DataFrame(params)
+
+
+def fit_period(mode="dev", lag60=False, out_dir=None, quiet=False):
+    """Same code path for every period: load features/ladders up to the period's max date, fit the walk-forward,
+    write aim1_predictions{lag}{suffix}.parquet and aim1_params{lag}{suffix}.parquet to out_dir (default data/clean).
+    quiet=True (holdout mode, item 18): print only row counts, date ranges and convergence flags."""
+    per = PERIODS[mode]
+    f = load_features("features_lag60.parquet" if lag60 else "features.parquet", per["max_date"])
+    ladders = load_ladders(per["max_date"])
+    pred, par = fit_predict(f, ladders, per["test_months"])
+    assert pred["target_date"].max() <= per["max_date"]
+    if mode == "holdout":
+        assert pred["target_date"].min() >= HOLD_START
+    suffix = ("_lag60" if lag60 else "") + per["suffix"]
+    out = out_dir or CLEAN
+    pred.to_parquet(out / f"aim1_predictions{suffix}.parquet", index=False)
+    par.to_parquet(out / f"aim1_params{suffix}.parquet", index=False)
+    if quiet:
+        print(f"  aim1_predictions{suffix}.parquet: {len(pred):,} rows, target dates {pred['target_date'].min().date()}"
+              f"..{pred['target_date'].max().date()}, {pred.groupby(['city', 'target_date']).ngroups:,} city-days; "
+              f"aim1_params{suffix}.parquet: {len(par)} fits, converged {int(par['converged'].sum())}/{len(par)}")
+    return pred, par
 
 
 def run_fit(f, suffix):
@@ -160,7 +202,14 @@ def main():
     ap.add_argument("--folds", action="store_true", help="4c: print folds only")
     ap.add_argument("--fit", action="store_true", help="4d: fit + predict, save parquet")
     ap.add_argument("--lag60", action="store_true", help="use features_lag60.parquet (4g)")
+    ap.add_argument("--holdout", action="store_true",
+                    help="Phase 8: test months 2025-11..2026-11 -> aim1_*_holdout.parquet (counts only printed)")
     a = ap.parse_args()
+    if a.holdout:
+        if not a.fit:
+            raise SystemExit("--holdout requires --fit")
+        fit_period("holdout", lag60=a.lag60, quiet=True)
+        return
     f = load_features("features_lag60.parquet" if a.lag60 else "features.parquet")
     if a.fit:
         return run_fit(f, "_lag60" if a.lag60 else "")

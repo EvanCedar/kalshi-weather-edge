@@ -85,7 +85,7 @@ def grouped(b, col):
     return t
 
 
-def reliability(b):
+def reliability(b, out=None, title=None):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -106,7 +106,9 @@ def reliability(b):
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     fig.tight_layout()
-    out = CLEAN.parents[1] / "figures" / "aim1_reliability_L28.png"
+    if title:
+        ax.set_title(title)
+    out = out or CLEAN.parents[1] / "figures" / "aim1_reliability_L28.png"
     out.parent.mkdir(exist_ok=True)
     fig.savefig(out)
     return tabs, out
