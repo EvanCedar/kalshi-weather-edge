@@ -398,6 +398,71 @@ holdout metric has been computed. No season breakdown of any result has been com
 16. Item 13 is extended: (v) the Miami family (item 14, 2 tests). The Phase 8 confirmatory list is now
     5 families, 13 tests: Aim 1 (1), Aim 2 (6), headline (1), Aim 4 (3), Miami (2). Each test is run once.
 
+AMENDMENT 2026-11-29 (Phase 8a; execution rules, committed before any holdout metric)
+Seen before this amendment: all development results through Phase 7 (including --by-group by-city and season
+tables). Holdout data has only been fetched and counted. No holdout metric has been computed.
+17. Data: a counts-only completeness check on holdout data. Only MISSING items may be fetched (allowed by the holdout
+    rules). Values already stored (CLI labels, Kalshi results, candles, MOS) are never re-fetched, refreshed or
+    overwritten. Missing data is handled by the existing rules, with every drop counted: Aim 1 label = CLI high, else
+    Kalshi expiration_value, else drop the city-day; forecasts = latest available run, else missing (city-day dropped
+    from Aim 1); Aims 2/4 settle on Kalshi result. No other fallback.
+18. Holdout modes: aim1_walkforward.py, aim2_build.py and aim4_backtest.py get holdout flags that write separate
+    *_holdout files, using the same functions as development mode.
+    - Holdout modes write files and print only row counts, date ranges and convergence flags. They print or save no
+      metric, profit, M, Δ, p-value or CI. All test results come from phase8_run.py; all descriptives from
+      phase8_descriptives.py.
+    - Each input is an explicit path. A missing input raises an error; there is no silent fallback from a *_holdout
+      file to a development file. Development inputs that the registered windows require (e.g. the dev aim2_table for
+      combined windows spanning 2025-11-01) are listed explicitly.
+    - Development mode keeps the existing assertions that no row with target_date >= 2025-11-01 is loaded.
+    - Before the holdout run, the same code paths applied to development months must reproduce the stored
+      development outputs exactly: identical row sets, and max absolute difference <= 1e-9 on probabilities, prices,
+      coefficients and profits (aim1_predictions, aim2_table, aim4_trades, aim4_combined_params). Reproduction
+      outputs go to a temporary directory, never to _holdout files.
+19. One script, scripts/phase8_run.py, computes all 13 tests (item 16).
+    - --dev: computes the 13 tests on development windows, writes data/clean/phase8_results_dev.csv, and must
+      reproduce the published development estimates, CIs, p and q (same bootstrap: B = 2000, seed 5424 reset per
+      test).
+    - --holdout: runs once.
+    - It refuses to start if data/clean/phase8_results.csv or data/clean/phase8_started.txt exists.
+    - At start it writes phase8_started.txt (commit hash, start time).
+    - It computes all 13 tests in memory and prints nothing about results until all 13 are done; then it writes
+      phase8_results.csv and prints the report.
+    - If a run crashes, the started marker remains. A rerun requires the explicit flag --resume-after-crash, is
+      allowed only if no result had been printed, and is logged in CLAUDE.md with the cause.
+    - BH is applied within each family only.
+    - Report header: commit hash, and path, size, modification time and SHA-256 of every input file.
+    - Aim 1 primary on the holdout: Δ = P_scaled − P_fixed ladder log loss at L28, paired date-block bootstrap,
+      two-sided p as in Phase 5 item 7. Supported iff Δ < 0 and p < 0.10 (the threshold used by the other families);
+      the 95% CI is also reported.
+    - Headline (item 13 iii): supported iff Δ < 0 and p < 0.10, as registered.
+    - Miami (item 14): the bootstrap resamples MIA target dates only, seed 5424 reset per test. Item 14 governs if it
+      differs from the 7d --by-group procedure.
+20. Jul 5–Sep 4 2026 (seen in the pilot, with different data sources, labels and forecasts): these dates are INCLUDED
+    in every primary result. The earlier "with and without" reporting is reduced to one descriptive appendix table:
+    point estimates and 95% CIs of the 13 tests recomputed without those target dates (no p-values, no tests).
+    Item 15's "JJA also without them" is kept as part of that table. "Without" is a scoring filter only: target dates
+    2026-07-05..2026-09-04 inclusive are removed from the scored set. Aim 1 fits and combined-model coefficients are
+    NOT refit; they still use those dates in training.
+21. Windows on the holdout:
+    - Aim 1: test months 2025-11..2026-11 (target dates <= 2026-11-11), each refit on the trailing 365 days of
+      labeled dates before the month, which includes earlier holdout months.
+    - Aim 2, headline, Aim 4 and Miami: all holdout target dates 2025-11-01..2026-11-11, with the registered decision
+      times.
+    - The combined walk-forward continues as in item 12.
+22. Order of the holdout run (8d):
+    1. Aim 1 holdout predictions
+    2. Aim 2 holdout table
+    3. Aim 4 holdout build (combined walk-forward + trades)
+    4. phase8_run.py --holdout (13 tests)
+    5. phase8_descriptives.py --holdout: Aim 4's 12 configurations + cost breakdown; headline Δ at L36/L16; by city;
+       item-15 season tables; the item-20 table; holdout reliability figures for Aim 1/Aim 2 (figures/_holdout.png);
+       lag +60 rerun (item 23)
+    Descriptives never feed back into any test. All descriptive code is written and dry-run on development before the
+    holdout run.
+23. Lag +60 on the holdout (Phase 2a sensitivity), descriptive only: Aim 1 L28 Δ and Aim 2 Δ_B at L36/L28/L16 with
+    95% CIs, from the lag-60 feature path (same code). Not run for Aim 4 (Phase 7 item 11).
+
 ## PRE-REGISTERED (Phase 2a, committed before any bulk fetch)
 - Start-date rule: Start = the first target date D such that, for every city, from D through 2025-10-31:
   (a) an event exists on >= 95% of dates; (b) every event's rules_primary names the CLI station
